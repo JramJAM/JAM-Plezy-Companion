@@ -1,0 +1,64 @@
+# Python-generated files
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+
+# Plezy preferences, editor journals, and local cache copies
+shared_preferences.json
+changes.json
+previous-mpv-settings.json
+plezy_downloads.db
+plezy_downloads.db-*
+prefs.json
+preferences.json
+journal.json
+*.json.*.tmp
+
+# Local environments, build outputs and developer tools
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.idea/
+.vscode/
+
+# Local configuration, credential stores and diagnostic output
+.envrc
+*.pem
+*.ppk
+id_rsa
+id_ed25519
+credentials.json
+secrets.json
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+
+# Local databases, media captures and test workspaces
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+screenshots/
+fixtures-local/
+tailscale-status*.json
+* [[]*-*-*.*[]].png
+* [[]*-*-*.*[]].jpg
+* [[]*-*-*.*[]].jpeg
+* [[]*-*-*.*[]].webp
+* [[]*-*-*.*[]].jxl
+* [[]*-*-*.*[]].avif

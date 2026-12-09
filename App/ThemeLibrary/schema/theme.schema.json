@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Personal Theme Library palette",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "id",
+    "familyId",
+    "name",
+    "description",
+    "appearance",
+    "tags",
+    "tokens"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
+    "familyId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "description": "Shared by light and dark variants of one family."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "appearance": {
+      "enum": [
+        "light",
+        "dark"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "surface",
+        "surfaceElevated",
+        "surfaceSecondary",
+        "textPrimary",
+        "textSecondary",
+        "textSecondaryAccessible",
+        "textDisabled",
+        "border",
+        "borderStrong",
+        "accentPrimary",
+        "accentHover",
+        "accentActive",
+        "accentForeground",
+        "accentSecondary",
+        "focusRing",
+        "selectionBackground",
+        "success",
+        "warning",
+        "error",
+        "information",
+        "overlay"
+      ],
+      "properties": {
+        "background": {
+          "description": "Application canvas.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "surface": {
+          "description": "Default panel or card.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "surfaceElevated": {
+          "description": "Raised card, menu, or popover.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "surfaceSecondary": {
+          "description": "Inset well or secondary panel.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "textPrimary": {
+          "description": "Body copy and headings.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "textSecondary": {
+          "description": "Supplied secondary ink for large text or verified backgrounds.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "textSecondaryAccessible": {
+          "description": "Secondary body text on every surface.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "textDisabled": {
+          "description": "Unavailable controls only.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "border": {
+          "description": "Decorative dividers and card edges.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "borderStrong": {
+          "description": "Essential input boundaries and control outlines.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "accentPrimary": {
+          "description": "Resting primary action fill.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "accentHover": {
+          "description": "Hovered primary action fill.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "accentActive": {
+          "description": "Pressed primary action fill.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "accentForeground": {
+          "description": "Label on resting, hovered, or pressed primary actions.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "accentSecondary": {
+          "description": "Secondary decorative accent.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "focusRing": {
+          "description": "Keyboard focus outline with a surface-colored gap.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "selectionBackground": {
+          "description": "Selected rows and text selection behind primary text.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "success": {
+          "description": "Positive status text or icon alongside a label.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "warning": {
+          "description": "Caution status text or icon alongside a label.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "error": {
+          "description": "Failure status text or icon alongside a label.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "information": {
+          "description": "Informational status text or icon alongside a label.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{6}$"
+        },
+        "overlay": {
+          "description": "Translucent modal scrim, sRGB with alpha last.",
+          "type": "string",
+          "pattern": "^#[0-9A-F]{8}$"
+        }
+      }
+    }
+  }
+}

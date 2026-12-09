@@ -1,0 +1,205 @@
+"""Exercise Windows appearance transitions without changing the user's desktop."""
+from dataclasses import replace
+import ctypes
+from ctypes import wintypes
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+import tkinter as tk
+from tkinter import ttk
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from appearance import Colors, WinRTColors, blend, contrast, read_resources
+from editor import Editor
+from presets import Store
+
+
+class WindowsAppearanceTests(unittest.TestCase):
+    def test_windows_resources(self):
+        source = WinRTColors()
+        try:
+            resources = read_resources(source)
+            self.assertIn(resources.dark, (True, False))
+            self.assertGreaterEqual(resources.scale, 100)
+            self.assertEqual(len(resources.accents), 7)
+            self.assertNotEqual(resources.foreground, resources.background)
+            colors = Colors(resources)
+            self.assertGreater(contrast(colors.bg, colors.text), 1)
+        finally:
+            source.close()
+
+    def test_running_editor(self):
+        source = WinRTColors()
+        try:
+            actual = read_resources(source)
+        finally:
+            source.close()
+        dark = replace(actual, dark=True, high_contrast=False, transparent=True, scale=100,
+                       background="#000000", foreground="#ffffff")
+        light = replace(dark, dark=False, background="#ffffff", foreground="#000000")
+        recolored = replace(light, accents=("#8647ae",) * 7)
+        contrast_mode = replace(recolored, high_contrast=True, scale=150,
+                                system=("#131313", "#eeeeee", "#213747", "#ffffc0",
+                                        "#ffe900", "#181818", "#aaaaaa", "#dddddd"))
+        with tempfile.TemporaryDirectory() as tmp, patch("appearance.read_resources", return_value=dark) as provider:
+            prefs = Path(tmp) / "preferences.json"
+            journal = Path(tmp) / "journal.json"
+            presets = [{"name": name, "text": "deband=no"} for name in ("Cinema", "Default")]
+            prefs.write_text(json.dumps({"mpv_config_presets": json.dumps(presets)}))
+            titles = {json.dumps(["server", name]): name for name in ("Alpha", "Beta", "Gamma")}
+            journal.write_text(json.dumps({"theme": "light", "switcher": {"opacity": 65}, "show_titles": titles}))
+            original = journal.read_bytes()
+            root = tk.Tk()
+            errors = []
+            root.report_callback_exception = lambda *error: errors.append(error)
+            editor = Editor(root, Store(prefs, journal, set), prefs)
+            try:
+                root.update()
+                editor.open_switcher()
+                sw = editor.switcher
+                editor.open_page("Conf Edit")
+                editor.config.insert("end", "# unfinished")
+                sw.open_key_recorder()
+                dialog = sw.key_recorder.window
+                combo = editor.default_picker
+                popup = str(root.tk.call("ttk::combobox::PopdownWindow", combo)) + ".f.l"
+                style = ttk.Style(root)
+                def wait_for_theme(resources):
+                    provider.return_value = resources
+                    end = time.monotonic() + 3
+                    while editor.appearance.resources != resources and time.monotonic() < end:
+                        root.update()
+                        time.sleep(.02)
+                    self.assertEqual(editor.appearance.resources, resources)
+                    self.assertFalse(errors, errors)
+
+                def transition(resources):
+                    wait_for_theme(resources)
+                    colors = editor.colors
+                    if resources.high_contrast:
+                        main, side = resources.system[0], resources.system[2]
+                    else:
+                        base = resources.background
+                        panel = blend(base, resources.foreground, .075)
+                        main, side = (panel, base) if resources.dark else (base, panel)
+                    self.assertEqual(root["bg"], main)
+                    self.assertEqual(editor.navigation["Conf Edit"].master["bg"], side)
+                    self.assertEqual(editor.launch_button.master["bg"], side)
+                    self.assertEqual(style.lookup("Sidebar.TCheckbutton", "background", ["active"]), side)
+                    for page in editor.pages.values():
+                        self.assertEqual(page["bg"], colors.bg)
+                    for top in (root, sw.window, dialog):
+                        self.assertEqual(top["bg"], colors.bg)
+                        hwnd = ctypes.windll.user32.GetAncestor(wintypes.HWND(top.winfo_id()), 2)
+                        value = wintypes.BOOL()
+                        hr = ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 20,
+                                                                        ctypes.byref(value), ctypes.sizeof(value))
+                        if hr == 0:
+                            self.assertEqual(bool(value.value), resources.dark and not resources.high_contrast)
+                    self.assertEqual(editor.config["bg"], colors.input)
+                    self.assertEqual(editor.listbox["fg"], colors.panel_text)
+                    rows = [colors.bg, colors.alternate_row, colors.bg]
+                    self.assertNotEqual(rows[0], rows[1])
+                    self.assertEqual([editor.listbox.itemcget(i, "bg") for i in range(3)], rows)
+                    cards = editor.pages["Select Module"].winfo_children()
+                    self.assertEqual([c["bg"] for c in cards if isinstance(c, tk.Frame)], rows)
+                    tree = editor.show_library.tree
+                    self.assertEqual(str(tree.tag_configure("alternate", "background")), colors.alternate_row)
+                    self.assertEqual(str(combo["font"]), str(editor.appearance.typeface()))
+                    self.assertEqual(editor.config["selectforeground"], colors.selected)
+                    self.assertEqual(sw.key_recorder.field["foreground"], colors.accent)
+                    self.assertEqual(root.tk.call(popup, "cget", "-background"), colors.input)
+                    self.assertEqual(style.lookup("Treeview", "foreground", ["selected"]), colors.selected)
+                    self.assertEqual(style.lookup("Accent.TButton", "background"), colors.button)
+                    self.assertEqual(editor.screenshots.log["fg"], colors.text)
+                    self.assertIn("# unfinished", editor.text())
+                    self.assertEqual(journal.read_bytes(), original)
+                transition(dark)
+                button = editor.mode_button
+
+                def visible_bounds(widget):
+                    bounds = {str(widget): widget.winfo_geometry()}
+                    for child in widget.winfo_children():
+                        if child.winfo_ismapped():
+                            bounds.update(visible_bounds(child))
+                    return bounds
+
+                def check_toggle_layout():
+                    root.update_idletasks()
+                    before = visible_bounds(root)
+                    for _ in range(2):
+                        button.invoke()
+                        root.update_idletasks()
+                        after = visible_bounds(root)
+                        self.assertEqual(before.keys(), after.keys())
+                        for widget, bounds in before.items():
+                            self.assertEqual(after[widget], bounds, widget)
+
+                for page in editor.pages:
+                    editor.open_page(page)
+                    check_toggle_layout()
+                    layout = visible_bounds(root)
+                    selector = editor.theme_button
+                    selector.place_forget()
+                    root.update_idletasks()
+                    del layout[str(selector)]
+                    self.assertEqual(layout, visible_bounds(root))
+                    selector.place(in_=button, relx=0, rely=.5, x=-6, anchor="e")
+                    root.update_idletasks()
+                    # Hit-test inside the content HWND even when another desktop app covers the fixture.
+                    hit = ctypes.windll.user32.ChildWindowFromPointEx
+                    hit.restype = wintypes.HWND
+                    for control in (button, editor.theme_button):
+                        point = wintypes.POINT(control.winfo_x() + control.winfo_width() // 2,
+                                               control.winfo_y() + control.winfo_height() // 2)
+                        self.assertEqual(hit(wintypes.HWND(control.master.winfo_id()), point, 1), control.winfo_id())
+                library = editor.show_library
+                tree = library.tree
+                self.assertEqual([tree.tag_has("alternate", row) for row in tree.get_children()], [False, True, False])
+                library.search.set("ta")
+                self.assertEqual([tree.tag_has("alternate", row) for row in tree.get_children()], [False])
+                library.search.set("")
+                self.assertEqual(button["text"], "☾")
+                button.invoke()
+                self.assertEqual(editor.appearance.resources, light)
+                self.assertEqual(button["text"], "☀")
+                self.assertEqual(sw.window["bg"], light.background)
+                editor.apply_appearance()
+                self.assertEqual(editor.appearance.resources, light)
+                button.invoke()
+                self.assertEqual(editor.appearance.resources, dark)
+                self.assertIsNone(editor.appearance.dark_override)
+                transition(light)
+                transition(recolored)
+                self.assertEqual(editor.colors.button, recolored.accents[0])
+                normal_size = editor.appearance.typeface().actual("size")
+                transition(contrast_mode)
+                self.assertTrue(button.instate(["disabled"]))
+                self.assertGreater(editor.appearance.typeface().actual("size"), normal_size)
+                self.assertEqual(sw.window.attributes("-alpha"), 1)
+                self.assertEqual(sw.opacity_percent["text"], "100%")
+                self.assertEqual(editor.colors.select, contrast_mode.system[4])
+                transition(replace(dark, transparent=False))
+                self.assertEqual(sw.window.attributes("-alpha"), 1)
+                transition(dark)
+                self.assertFalse(button.instate(["disabled"]))
+                self.assertAlmostEqual(sw.window.attributes("-alpha"), .65, places=2)
+                sw.finish_key_recorder(False)
+                sw.set_compact(True)
+                root.update()
+                self.assertTrue(sw.compact.winfo_ismapped())
+                check_toggle_layout()
+                wait_for_theme(light)
+                self.assertEqual(sw.compact["bg"], editor.colors.bg)
+            finally:
+                editor.show("current")
+                editor.close()
+                editor.pool.shutdown(wait=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

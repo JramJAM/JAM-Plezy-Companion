@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "paper-and-ink",
+  "familyId": "paper-and-ink",
+  "name": "Paper & Ink",
+  "description": "Ivory paper tones paired with dark ink, deep teal, and terracotta.",
+  "appearance": "light",
+  "tags": [
+    "ivory",
+    "warm",
+    "editorial"
+  ],
+  "tokens": {
+    "background": "#F5F1E8",
+    "surface": "#FFFEFA",
+    "surfaceElevated": "#EAE4D8",
+    "surfaceSecondary": "#FBF8F2",
+    "textPrimary": "#26231F",
+    "textSecondary": "#70695F",
+    "textSecondaryAccessible": "#6C655B",
+    "textDisabled": "#A8A39B",
+    "border": "#D8D0C3",
+    "borderStrong": "#847F76",
+    "accentPrimary": "#2F716D",
+    "accentHover": "#29625F",
+    "accentActive": "#225250",
+    "accentForeground": "#FFFFFF",
+    "accentSecondary": "#B85E3D",
+    "focusRing": "#B85E3D",
+    "selectionBackground": "#DAE5E1",
+    "success": "#326241",
+    "warning": "#785708",
+    "error": "#933F35",
+    "information": "#345B87",
+    "overlay": "#16212D70"
+  }
+}

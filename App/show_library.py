@@ -1,0 +1,164 @@
+"""Search and edit the per-series settings shared by the playback modules."""
+from collections import Counter
+import json
+import sqlite3
+import tkinter as tk
+from tkinter import ttk
+
+import theme_dialogs as dialogs
+
+from shows import cached_show_titles
+
+
+POSITIONS = {"bottom": "Bottom", "center": "Middle", "top": "Top"}
+
+
+def subtitle_description(settings):
+    return f"{POSITIONS[settings['position']]}, {settings['size']}%"
+
+
+class ShowLibrary:
+    def __init__(self, page, editor):
+        self.editor = editor
+        self.store = editor.store
+        self.page = page
+        self.snapshot = self.preset_context = self.subtitle_context = None
+        area = editor.appearance.make(tk.Frame, page, bg=editor.colors.bg)
+        area.pack(fill="both", expand=True, padx=25, pady=19)
+        editor.label(area, "Per-Show Settings", size=24, bold=True).pack(anchor="w")
+        editor.label(area, "Search shows").pack(anchor="w", pady=(10, 2))
+        self.search = tk.StringVar(page)
+        ttk.Entry(area, textvariable=self.search).pack(fill="x")
+        table = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
+        table.pack(fill="both", expand=True, pady=(8, 0))
+        self.tree = ttk.Treeview(table, columns=("show", "preset", "subs"), show="headings", selectmode="browse")
+        self.update_row_colors()
+        for key, heading, width in (("show", "Show", 220), ("preset", "Saved preset", 150),
+                                    ("subs", "Saved subtitles", 150)):
+            self.tree.heading(key, text=heading)
+            self.tree.column(key, width=width, minwidth=80)
+        bar = ttk.Scrollbar(table, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.tree.pack(fill="both", expand=True)
+        self.note = editor.label(area, "")
+        self.note.pack(anchor="w", pady=5)
+        form = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
+        form.pack(fill="x")
+        editor.label(form, "Preset").grid(row=0, column=0, sticky="w")
+        self.preset = ttk.Combobox(form, width=24, style="Switcher.TCombobox")
+        self.preset.grid(row=0, column=1, sticky="ew", padx=8, columnspan=2)
+        editor.label(form, "Subtitles").grid(row=1, column=0, sticky="w")
+        self.position = ttk.Combobox(form, values=list(POSITIONS.values()), width=9, style="Switcher.TCombobox")
+        self.position.grid(row=1, column=1, padx=8, sticky="w")
+        self.size = editor.appearance.make(tk.Scale, form, from_=50, to=250, resolution=5, orient="horizontal", label="Size (%)",
+                             bg=editor.colors.bg, fg=editor.colors.text, highlightthickness=0)
+        self.size.grid(row=1, column=2, sticky="w")
+        self.buttons = []
+        for row, section in enumerate(("preset", "subtitles")):
+            for column, clear in enumerate((False, True), 3):
+                button = ttk.Button(form, text=("Clear " if clear else "Save ") + section,
+                                    command=lambda section=section, clear=clear: self.save(section, clear))
+                button.grid(row=row, column=column, padx=3)
+                self.buttons.append(button)
+        self.tree.bind("<<TreeviewSelect>>", lambda _: self.load_selection())
+        self.search.trace_add("write", lambda *_: self.refresh())
+
+    def update_row_colors(self):
+        colors = self.editor.colors
+        self.tree.tag_configure("alternate", background=colors.alternate_row, foreground=colors.panel_text)
+
+    def keys(self):
+        local = self.store.local
+        return set(local.get("show_titles", {})) | set(local.get("switcher", {}).get("shows", {})) | set(self.store.subtitles)
+
+    def open(self):
+        missing = self.keys() - self.store.local.get("show_titles", {}).keys()
+        try:
+            names = cached_show_titles(self.store.preferences.with_name("plezy_downloads.db"), missing)
+            self.store.remember_titles(names)
+        except (sqlite3.Error, OSError):
+            pass  # The saved associations remain editable by series ID.
+        self.refresh()
+
+    def refresh(self):
+        snapshot = (self.store.local, self.search.get(), self.editor.document["presets"])
+        if snapshot == self.snapshot:
+            return
+        self.snapshot = snapshot
+        local, query, presets = snapshot
+        titles = local.get("show_titles", {})
+        keys = self.keys()
+        counts = Counter(titles.get(key) for key in keys)
+        rows = []
+        for key in keys:
+            title = titles.get(key)
+            if not title or counts[title] > 1:
+                server, series = json.loads(key)
+                title = f"{title or 'Series'} · {series} ({server})"
+            if query.casefold() not in title.casefold():
+                continue
+            row = self.store.show_row(key, presets)
+            subs = self.store.subtitles.get(key)
+            rows.append((title, key, presets[row]["name"] if row is not None else "No saved preset",
+                         subtitle_description(subs) if subs else "Player settings"))
+        previous = self.tree.selection()
+        self.tree.delete(*self.tree.get_children())
+        rows.sort(key=lambda item: item[0].casefold())
+        for index, (title, key, preset, subs) in enumerate(rows):
+            self.tree.insert("", "end", iid=key, values=(title, preset, subs), tags=("alternate",) if index % 2 else ())
+        if rows:
+            wanted = previous[0] if previous else (self.editor.playing_show or ("",))[0]
+            target = wanted if wanted and self.tree.exists(wanted) else self.tree.get_children()[0]
+            self.tree.selection_set(target)
+            self.tree.see(target)
+        self.note.configure(text="" if rows else ("No matching shows." if keys else "Play an episode in Plezy to add its show."))
+        self.load_selection()
+
+    def load_selection(self):
+        selection = self.tree.selection()
+        key = selection[0] if selection else None
+        presets = self.editor.document["presets"]
+        row = self.store.show_row(key, presets)
+        subs = self.store.subtitles.get(key)
+        names = tuple(p["name"] for p in presets)
+        if self.preset_context != (key, row, names):
+            self.preset_context = (key, row, names)
+            self.preset.configure(values=names, state="readonly" if key and names else "disabled")
+            self.preset.set("")
+            if row is not None:
+                self.preset.current(row)
+        if self.subtitle_context != (key, subs):
+            self.subtitle_context = (key, subs)
+            self.position.configure(state="readonly" if key else "disabled")
+            self.position.set(POSITIONS[subs["position"]] if subs else "Bottom")
+            self.size.configure(state="normal")
+            self.size.set(subs["size"] if subs else 100)
+            self.size.configure(state="normal" if key else "disabled")
+        for button, enabled in zip(self.buttons, (key and names, row is not None, key, bool(subs))):
+            button.configure(state="normal" if enabled else "disabled")
+
+    def save(self, section, clear):
+        selected = self.tree.selection()
+        if not selected:
+            return
+        key = selected[0]
+        try:
+            if section == "preset":
+                row = self.preset.current()
+                if row < 0 and not clear:
+                    self.note.configure(text="Choose a preset to save.")
+                    return
+                self.store.set_show_preset(key, None if clear else self.editor.document["presets"][row])
+                if self.editor.playing_show and self.editor.playing_show[0] == key:
+                    self.editor.pending_show_choice = self.editor.preset_context = None
+            else:
+                settings = {"position": list(POSITIONS)[self.position.current()], "size": int(self.size.get())}
+                self.store.save_subtitles(key, None if clear else settings)
+        except OSError as error:
+            dialogs.showerror("Could not save show settings", str(error), parent=self.page)
+            return
+        self.refresh()
+        self.editor.poll_live()
+        self.editor.update_status()
+        self.note.configure(text=f"{section.capitalize()} {'cleared' if clear else 'saved'}.")

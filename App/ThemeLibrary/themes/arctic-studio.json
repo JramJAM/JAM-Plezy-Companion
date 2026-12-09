@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "arctic-studio",
+  "familyId": "arctic-studio",
+  "name": "Arctic Studio",
+  "description": "Ice-blue layers and crisp white surfaces with ocean-blue accents.",
+  "appearance": "light",
+  "tags": [
+    "ice",
+    "cool",
+    "clean"
+  ],
+  "tokens": {
+    "background": "#EEF3F7",
+    "surface": "#FFFFFF",
+    "surfaceElevated": "#E2EAF1",
+    "surfaceSecondary": "#F7FAFB",
+    "textPrimary": "#1D2B38",
+    "textSecondary": "#66798A",
+    "textSecondaryAccessible": "#596B7B",
+    "textDisabled": "#A2ADB8",
+    "border": "#D1DDE6",
+    "borderStrong": "#77848F",
+    "accentPrimary": "#167E9D",
+    "accentHover": "#136E89",
+    "accentActive": "#105C73",
+    "accentForeground": "#FFFFFF",
+    "accentSecondary": "#596FC0",
+    "focusRing": "#596FC0",
+    "selectionBackground": "#D5E8ED",
+    "success": "#276145",
+    "warning": "#795510",
+    "error": "#983E4A",
+    "information": "#345E92",
+    "overlay": "#16212D70"
+  }
+}

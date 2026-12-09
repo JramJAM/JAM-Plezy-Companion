@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "midnight-circuit",
+  "familyId": "midnight-circuit",
+  "name": "Midnight Circuit",
+  "description": "Deep navy layers with a bright cyan accent and periwinkle details.",
+  "appearance": "dark",
+  "tags": [
+    "navy",
+    "cool",
+    "technical"
+  ],
+  "tokens": {
+    "background": "#0B1220",
+    "surface": "#121D2E",
+    "surfaceElevated": "#1B2A40",
+    "surfaceSecondary": "#0F1828",
+    "textPrimary": "#EAF1FA",
+    "textSecondary": "#9BAEC4",
+    "textSecondaryAccessible": "#9BAEC4",
+    "textDisabled": "#66758A",
+    "border": "#293B52",
+    "borderStrong": "#697789",
+    "accentPrimary": "#35C6D8",
+    "accentHover": "#4FCDDD",
+    "accentActive": "#2EACBC",
+    "accentForeground": "#0A141B",
+    "accentSecondary": "#6E8BFF",
+    "focusRing": "#6E8BFF",
+    "selectionBackground": "#1B495A",
+    "success": "#76DCB0",
+    "warning": "#F5CC76",
+    "error": "#FF999B",
+    "information": "#83C7FF",
+    "overlay": "#04080DCF"
+  }
+}
