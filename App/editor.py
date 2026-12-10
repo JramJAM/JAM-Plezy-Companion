@@ -568,7 +568,7 @@ class Editor:
                    ("Subtitles", "Set dialogue position and size for each show."),
                    ("TailShots", "Send new Plezy screenshots to a Tailscale device."))
         for index, (name, description) in enumerate(modules):
-            background = self.colors.row_background(index)
+            background = self.colors.module_alternate if index % 2 else self.colors.module_row
             card = self.appearance.make(tk.Frame, menu, bg=background, highlightbackground=self.colors.border, highlightthickness=1)
             card.pack(fill="x", padx=25, pady=(0, 8))
             ttk.Button(card, text=f"Open {name}", command=lambda name=name: self.open_page(name)).pack(

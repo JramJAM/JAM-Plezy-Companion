@@ -42,6 +42,16 @@ def contrast(a, b):
     return (hi + .05) / (lo + .05)
 
 
+def module_alternate_surface(surface, alternate, text):
+    # Keep the supplied swatch when it already distinguishes adjacent cards.
+    candidate = alternate
+    for percent in range(1, 101):
+        if contrast(surface, candidate) >= 1.25:
+            break
+        candidate = blend(alternate, text, percent / 100)
+    return candidate
+
+
 class WinRTColors:
     """Windows.UI.ViewManagement.UISettings.GetColorValue via its public COM ABI."""
     def __init__(self):
@@ -199,8 +209,11 @@ class Colors:
                       hover_text=values["button_text"], pressed_text=values["button_text"],
                       secondary_button=values["panel"], secondary_button_text=values["caption"], overlay=values["bg"])
         self.overlay_opacity = 0
+        values.update(module_row=values["bg"], module_alternate=values["alternate_row"])
         if palette and not resources.high_contrast:
             values.update(palette["colors"])
+            values["module_row"] = values["panel"]
+            values["module_alternate"] = module_alternate_surface(values["panel"], values["alternate_row"], values["text"])
             if resources.transparent:
                 self.overlay_opacity = palette["treatments"]["scrimOpacity"]
         for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
@@ -313,7 +326,7 @@ class Appearance:
     def track(self, widget, options):
         roles = {key: value.role for key, value in options.items() if isinstance(value, Color)}
         surface = roles.get("bg") or self.bindings.get(widget, {}).get("bg")
-        if surface in ("panel", "alternate_row") and roles.get("fg") in ("text", "muted", "accent", "warn", "error", "success", "information"):
+        if surface in ("panel", "alternate_row", "module_alternate") and roles.get("fg") in ("text", "muted", "accent", "warn", "error", "success", "information"):
             roles["fg"] = "panel_" + roles["fg"]
             widget.configure(fg=getattr(self.colors, roles["fg"]))
         if roles:

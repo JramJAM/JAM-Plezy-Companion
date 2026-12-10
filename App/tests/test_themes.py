@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from appearance import WinRTColors, read_resources
+from appearance import WinRTColors, contrast, read_resources
 from editor import Editor
 from presets import Store
 from theme_library import BUNDLE, SYSTEM, ThemeLibrary
@@ -95,6 +95,20 @@ class ThemeTests(unittest.TestCase):
                     for name, page in editor.pages.items():
                         editor.open_page(name)
                         self.assertEqual(page["bg"], tokens["appBackground"])
+                        if name == "Select Module":
+                            editor.root.update_idletasks()
+                            cards = [w for w in page.winfo_children() if isinstance(w, tk.Frame)]
+                            first, middle, last = (card["bg"] for card in cards)
+                            self.assertEqual(first, tokens["surface"], key)
+                            self.assertEqual(first, last, key)
+                            self.assertGreaterEqual(contrast(first, middle), 1.25, key)
+                            if contrast(first, tokens["alternateSurface"]) >= 1.25:
+                                self.assertEqual(middle, tokens["alternateSurface"], key)
+                            for card in cards:
+                                for label in card.winfo_children():
+                                    if isinstance(label, tk.Label):
+                                        self.assertEqual(label["bg"], card["bg"], key)
+                                        self.assertGreaterEqual(contrast(label["fg"], card["bg"]), 4.5, key)
                     self.assertEqual(picker.window["bg"], tokens["appBackground"])
                     self.assertEqual(editor.switcher.window["bg"], tokens["appBackground"])
                     self.assertEqual(sw.compact["bg"], tokens["appBackground"])
