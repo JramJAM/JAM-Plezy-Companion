@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 
-BUNDLE = Path(__file__).with_name("ThemeLibrary") / "modern-color-schemes-1.0.0.json"
+BUNDLE = Path(__file__).with_name("ThemeLibrary") / "modern-color-schemes-2.0.0.json"
 SYSTEM = "system-default"
 
 # Tk color names mapped to the collection's semantic roles.
@@ -31,7 +31,7 @@ class ThemeLibrary:
         self.families = {}
         try:
             collection = json.loads(path.read_text(encoding="utf-8-sig"))
-            if collection["schemaVersion"] != 1 or not isinstance(collection["themes"], list):
+            if collection["schemaVersion"] not in (1, 2) or not isinstance(collection["themes"], list):
                 return
         except (OSError, ValueError, KeyError, TypeError):
             return
@@ -40,7 +40,7 @@ class ThemeLibrary:
                 key = item["id"]
                 family_id = item.get("familyId", key)
                 mode = item["appearance"]
-                if (item["schemaVersion"] != 1 or key == SYSTEM or key in self.palettes
+                if (item["schemaVersion"] != collection["schemaVersion"] or key == SYSTEM or key in self.palettes
                         or not all(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value) for value in (key, family_id))
                         or mode not in ("light", "dark")
                         or not all(isinstance(item[k], str) and item[k].strip() for k in ("name", "description"))):

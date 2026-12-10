@@ -1,14 +1,13 @@
 {
-  "collectionVersion": "1.0.0",
-  "schemaVersion": 1,
+  "collectionVersion": "2.0.0",
+  "schemaVersion": 2,
   "themes": [
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "concrete-sage",
       "name": "Concrete Sage",
       "description": "Garden greens and warm stone with a fired-clay accent.",
       "sourceOrder": 1,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#1F2328",
@@ -69,12 +68,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "graphite-blush",
       "name": "Graphite Blush",
       "description": "Deep graphite frames soft rose and dusty pink.",
       "sourceOrder": 2,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#15181D",
@@ -135,12 +133,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "nordic-sand",
       "name": "Nordic Sand",
       "description": "Pale linen and driftwood meet cool coastal slate.",
       "sourceOrder": 3,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#2A2F33",
@@ -201,12 +198,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "cobalt-charcoal",
       "name": "Cobalt Charcoal",
       "description": "Electric cobalt cuts through a charcoal workspace.",
       "sourceOrder": 4,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0F1115",
@@ -267,12 +263,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "clay-and-cream",
       "name": "Clay and Cream",
       "description": "Cream paper and earthen clay give surfaces a kiln-warm finish.",
       "sourceOrder": 5,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#2B2A27",
@@ -333,12 +328,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "mint-circuit",
       "name": "Mint Circuit",
       "description": "Bright mint traces and amber signals on deep green.",
       "sourceOrder": 6,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0E1A16",
@@ -399,12 +393,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "sunset-terracotta",
       "name": "Sunset Terracotta",
       "description": "Terracotta and ochre warm a sunlit ivory canvas.",
       "sourceOrder": 7,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#2A1F1A",
@@ -465,12 +458,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "steel-lavender",
       "name": "Steel Lavender",
       "description": "Lavender paper softens crisp steel-gray structure.",
       "sourceOrder": 8,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#1B1D23",
@@ -531,12 +523,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "ink-and-oat",
       "name": "Ink and Oat",
       "description": "Inky lines and oatmeal neutrals recall a printed page.",
       "sourceOrder": 9,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#0C0F14",
@@ -597,12 +588,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "peach-quartz",
       "name": "Peach Quartz",
       "description": "Peach stone and coral bring warmth to espresso details.",
       "sourceOrder": 10,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#2A2422",
@@ -663,12 +653,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "forest-minimal",
       "name": "Forest Minimal",
       "description": "Layered woodland greens with a clearing of pale sage.",
       "sourceOrder": 11,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0F1411",
@@ -729,12 +718,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "copper-night",
       "name": "Copper Night",
       "description": "Polished copper and parchment over midnight steel.",
       "sourceOrder": 12,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0B0D10",
@@ -795,12 +783,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "seafoam-slate",
       "name": "Seafoam Slate",
       "description": "Sea-glass greens meet slate in a bright, airy setting.",
       "sourceOrder": 13,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#12181B",
@@ -861,12 +848,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "lemon-ash",
       "name": "Lemon Ash",
       "description": "Ash-gray surfaces leave room for a sharp lemon accent.",
       "sourceOrder": 14,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#1C1F22",
@@ -927,12 +913,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "rosewood-fog",
       "name": "Rosewood Fog",
       "description": "Rosewood edges and dusty petals on soft pink mist.",
       "sourceOrder": 15,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#1A1416",
@@ -993,12 +978,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "teal-studio",
       "name": "Teal Studio",
       "description": "Deep teal cabinetry pairs with cool glazed surfaces.",
       "sourceOrder": 16,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0D1416",
@@ -1059,12 +1043,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "mocha-mist",
       "name": "Mocha Mist",
       "description": "Roasted coffee, warm taupe, and a soft milk finish.",
       "sourceOrder": 17,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#171412",
@@ -1125,12 +1108,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "berry-concrete",
       "name": "Berry Concrete",
       "description": "Berry ink and pale pink brighten a concrete frame.",
       "sourceOrder": 18,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#101216",
@@ -1191,12 +1173,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "ivory-olive",
       "name": "Ivory Olive",
       "description": "Ivory pages and olive leaves with a dark botanical spine.",
       "sourceOrder": 19,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#1A1E18",
@@ -1257,12 +1238,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "neon-accent-neutral",
       "name": "Neon Accent Neutral",
       "description": "Fluorescent lime lights up a near-black instrument panel.",
       "sourceOrder": 20,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0F1012",
@@ -1323,12 +1303,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "cloud-blue-gray",
       "name": "Cloud Blue Gray",
       "description": "Cloudy blue layers sit alongside deep storm-gray edges.",
       "sourceOrder": 21,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "light",
       "swatches": {
         "s1": "#11161C",
@@ -1389,12 +1368,11 @@
       }
     },
     {
-      "schemaVersion": 1,
+      "schemaVersion": 2,
       "id": "apricot-ink",
       "name": "Apricot Ink",
       "description": "Apricot highlights and peach paper lift a dark ink frame.",
       "sourceOrder": 22,
-      "sourceUrl": "https://www.media.io/color-palette/modern-color-palette.html",
       "appearance": "dark",
       "swatches": {
         "s1": "#0E1016",

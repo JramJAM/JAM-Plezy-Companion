@@ -6,7 +6,7 @@ Open **Themes** beside the sun/moon button to see the Appearance cards. Select a
 
 A named theme keeps its own palette when Windows changes mode. The sun (☀) or moon (☾) shows its appearance. Each of the 22 bundled themes has one appearance, so selecting one disables the mode button. Windows text scaling and contrast themes apply across all choices. Turning off a contrast theme restores the selected palette. The switcher uses full opacity when Windows disables transparency or enables high contrast.
 
-The picker displays Modern Color Schemes 1.0.0 in collection order, from **Concrete Sage** to **Apricot Ink**. Its five-color previews use the swatches in `App/ThemeLibrary/modern-color-schemes-1.0.0.json`. If a saved theme has been removed, JAM Plezy opens with **System Default** until you choose another.
+The picker displays Modern Color Schemes 2.0.0 in collection order, from **Concrete Sage** to **Apricot Ink**. Its five-color previews use the swatches in `App/ThemeLibrary/modern-color-schemes-2.0.0.json`. If a saved theme has been removed, JAM Plezy opens with **System Default** until you choose another.
 
 - Start a video in Plezy. In Conf Edit, double-click a preset, or select it and press **Use preset**. You can also press **Enter** with the preset list focused.
 - Use **New preset**, **Duplicate**, or **Delete** to manage the library. Rename a preset and edit its `mpv.conf` text in the right pane. **Save preset** applies changes to the active preset while a video plays. **Use preset** saves the edit and selects that preset. Deleting the selected preset keeps its values under **Current configuration**.
