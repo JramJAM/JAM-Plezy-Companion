@@ -20,6 +20,8 @@ With live switching enabled, play an episode and choose a preset in Conf Edit. T
 
 The playback status displays the series name when Conf Edit matches the current stream or file to an episode in Plezy’s local metadata. Choose **Default Preset** in Conf Edit to select a fallback while browsing or playing a show, movie, or stream without a saved preset. A playing or paused show with a saved preset uses its own choice. **No default** leaves the current preset selected. Conf Edit’s **Global Override** takes precedence over both automatic choices. Keep Conf Edit running for automatic switching.
 
+The playback status, **Reload**, and the live switching button stay at the bottom of the window beside **Per-Show Settings**. Opening Per-Show Settings hides the playback bar until you return to another module.
+
 ## Per-Show Settings
 
 Open **Per-Show Settings** in the bottom-right corner of the main window to search remembered series. Select a show to save or clear its preset or subtitle position and size independently, including while another series is playing. Global overrides stay in effect until switched off. Clearing a show’s preset returns it to the configured default, and clearing its subtitle settings returns control to the player and active preset.

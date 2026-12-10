@@ -546,10 +546,7 @@ class Editor:
             button = ttk.Button(sidebar, text=name, command=lambda name=name: self.open_page(name))
             button.pack(fill="x", padx=10, pady=3)
             self.navigation[name] = button
-        settings_button = ttk.Button(content, text="Per-Show Settings",
-                                     command=lambda: self.open_page("Per-Show Settings"))
-        settings_button.pack(side="bottom", anchor="e", padx=12, pady=(0, 6))
-        self.navigation["Per-Show Settings"] = settings_button
+        self.build_footer(content)
         self.mode_button = ttk.Button(content, style="Mode.TButton", width=2, command=self.toggle_mode)
         self.mode_button.place(relx=1, x=-12, y=12, anchor="ne")
         self.theme_button = ttk.Button(content, text="Themes", command=self.open_themes)
@@ -664,25 +661,40 @@ class Editor:
         self.save_button = ttk.Button(edit_actions, text="Save preset", command=self.save)
         self.save_button.pack(side="right", padx=(0, 8))
 
-        footer = self.appearance.make(tk.Frame, module, bg=self.colors.panel, highlightbackground=self.colors.border, highlightthickness=1)
-        footer.pack(before=body, side="bottom", fill="x", padx=25, pady=(15, 19))
-        controls = self.appearance.make(tk.Frame, footer, bg=self.colors.panel)
+        root.bind("<Control-s>", lambda _: self.page == "Conf Edit" and self.save())
+        root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
+        root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def build_footer(self, content):
+        footer = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
+        footer.pack(side="bottom", fill="x", padx=12, pady=6)
+        settings_button = ttk.Button(footer, text="Per-Show Settings",
+                                     command=lambda: self.open_page("Per-Show Settings"))
+        settings_button.pack(side="right")
+        self.navigation["Per-Show Settings"] = settings_button
+
+        self.playback_bar = self.appearance.make(tk.Frame, footer, bg=self.colors.panel,
+                                                 highlightbackground=self.colors.border, highlightthickness=1)
+        controls = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.panel)
         controls.pack(side="right", padx=10, pady=9)
         self.reload_button = ttk.Button(controls, text="Reload", command=self.reload)
         self.reload_button.pack(side="left")
         self.live_button = ttk.Button(controls, command=self.toggle_live)
         self.live_button.pack(side="left", padx=6)
-        readout = self.appearance.make(tk.Frame, footer, bg=self.colors.panel)
+        readout = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.panel)
         readout.pack(side="left", fill="both", expand=True, padx=13, pady=7)
         self.connection = self.label(readout, "", bg=self.colors.panel, color=self.colors.accent, bold=True)
+        self.connection.configure(justify="left")
         self.connection.pack(fill="x")
         self.status = self.label(readout, "", bg=self.colors.panel, color=self.colors.muted, size=9)
         self.status.configure(justify="left", wraplength=490)
         self.status.pack(fill="x", pady=(2, 0))
-        readout.bind("<Configure>", lambda event: self.status.configure(wraplength=max(1, event.width)))
-        root.bind("<Control-s>", lambda _: self.page == "Conf Edit" and self.save())
-        root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
-        root.protocol("WM_DELETE_WINDOW", self.close)
+
+        def wrap_readout(event):
+            self.connection.configure(wraplength=max(1, event.width))
+            self.status.configure(wraplength=max(1, event.width))
+
+        readout.bind("<Configure>", wrap_readout)
 
     def build_subtitles(self, page):
         area = self.appearance.make(tk.Frame, page, bg=self.colors.bg)
@@ -905,7 +917,10 @@ class Editor:
             self.navigation[key].configure(style="Accent.TButton" if key == name else "TButton")
         self.page = name
         if name == "Per-Show Settings":
+            self.playback_bar.pack_forget()
             self.show_library.open()
+        else:
+            self.playback_bar.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.navigation[name].focus_set()
 
     def show_editor(self):
