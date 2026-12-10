@@ -627,7 +627,7 @@ class Editor:
         names.pack(fill="x", pady=(1, 12))
         self.label(names, "Preset name", color=self.colors.muted).pack(anchor="w", pady=(0, 5))
         self.name = tk.StringVar()
-        self.name_entry = self.appearance.make(tk.Entry, names, textvariable=self.name, bg=self.colors.input, fg=self.colors.text, insertbackground=self.colors.text,
+        self.name_entry = self.appearance.make(tk.Entry, names, textvariable=self.name, bg=self.colors.input, fg=self.colors.input_text, insertbackground=self.colors.input_text,
                                    disabledbackground=self.colors.panel, disabledforeground=self.colors.muted,
                                    font=self.appearance.typeface(13), relief="flat",
                                    highlightthickness=1, highlightbackground=self.colors.strong, highlightcolor=self.colors.focus)
@@ -641,7 +641,7 @@ class Editor:
         self.label(config_header, "Use option=value and # for comments.", color=self.colors.muted).pack(side="left", padx=10)
         edit_frame = self.appearance.make(tk.Frame, right, bg=self.colors.input, highlightbackground=self.colors.border, highlightthickness=1)
         edit_frame.pack(fill="both", expand=True)
-        self.config = self.appearance.make(tk.Text, edit_frame, bg=self.colors.input, fg=self.colors.text, font=self.appearance.typeface(12, fixed=True), selectbackground=self.colors.select,
+        self.config = self.appearance.make(tk.Text, edit_frame, bg=self.colors.input, fg=self.colors.input_text, font=self.appearance.typeface(12, fixed=True), selectbackground=self.colors.select,
                               selectforeground=self.colors.selected, insertbackground=self.colors.accent, relief="flat", highlightthickness=0, undo=True,
                               wrap="none", width=1, height=1, padx=12, pady=10)
         yscroll = ttk.Scrollbar(edit_frame, command=self.config.yview)
@@ -823,8 +823,8 @@ class Editor:
             field.grid(row=0, column=column, sticky="ew", padx=(0, 7))
             self.label(field, f"{label} ({low}–{high})", bg=self.colors.panel, color=self.colors.muted, size=9).pack(anchor="w")
             value = self.deband_values[key] = tk.StringVar()
-            entry = self.appearance.make(tk.Entry, field, textvariable=value, width=8, bg=self.colors.input, fg=self.colors.text,
-                             insertbackground=self.colors.text, font=self.appearance.typeface(), relief="flat", highlightthickness=1,
+            entry = self.appearance.make(tk.Entry, field, textvariable=value, width=8, bg=self.colors.input, fg=self.colors.input_text,
+                             insertbackground=self.colors.input_text, font=self.appearance.typeface(), relief="flat", highlightthickness=1,
                              highlightbackground=self.colors.strong, highlightcolor=self.colors.focus)
             entry.pack(fill="x", ipady=3)
             entry.bind("<FocusOut>", self.commit_deband_fields)

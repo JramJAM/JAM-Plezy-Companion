@@ -1,64 +1,63 @@
-"""Read the packaged Personal Theme Library v1 contract once at startup."""
+"""Load the bundled Modern Color Schemes collection for the appearance picker."""
 import json
 from pathlib import Path
 import re
 
 
-BUNDLE = Path(__file__).with_name("ThemeLibrary")
+BUNDLE = Path(__file__).with_name("ThemeLibrary") / "modern-color-schemes-1.0.0.json"
 SYSTEM = "system-default"
-VERSION = "1.0.0"
 
-# Tk roles paired with their library tokens. Native widgets accept opaque RGB;
-# modal windows receive the overlay's final byte separately as window opacity.
-ROLE_TOKENS = dict(bg="background", panel="surface", sidebar="surfaceSecondary", input="surfaceSecondary",
-                   alternate_row="surfaceElevated", elevated="surfaceElevated", text="textPrimary",
-                   caption="textPrimary", secondary="textSecondary", muted="textSecondaryAccessible",
-                   disabled="textDisabled", border="border", strong="borderStrong", button="accentPrimary",
-                   hover="accentHover", pressed="accentActive", button_text="accentForeground",
-                   detail="accentSecondary", focus="focusRing", select="selectionBackground",
-                   selected="textPrimary", accent="information", success="success", warn="warning",
-                   error="error", information="information")
-
-def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+# Tk color names mapped to the collection's semantic roles.
+ROLE_TOKENS = dict(
+    bg="appBackground", sidebar="navigationBackground", sidebar_text="navigationText",
+    sidebar_focus="navigationFocus", panel="surface", alternate_row="alternateSurface",
+    elevated="elevatedSurface", input="inputBackground", input_text="inputText",
+    input_border="inputBorder", text="primaryText", caption="primaryText",
+    secondary="secondaryText", muted="secondaryText", disabled="disabledText",
+    border="decorativeBorder", strong="controlBorder", selected_border="selectedBorder",
+    button="primaryAction", button_text="onPrimaryAction", hover="primaryHover",
+    hover_text="onPrimaryHover", pressed="primaryPressed", pressed_text="onPrimaryPressed",
+    secondary_button="secondaryAction", secondary_button_text="onSecondaryAction",
+    detail="graphicAccent", focus="focusIndicator", select="selectedBackground",
+    selected="selectedForeground", accent="linkText", success="successForeground",
+    warn="warningForeground", error="errorForeground", information="informationForeground",
+    overlay="modalScrim",
+)
 
 
 class ThemeLibrary:
-    def __init__(self, directory=BUNDLE):
+    def __init__(self, path=BUNDLE):
         self.palettes = {}
         self.families = {}
         try:
-            catalog = read_json(directory / "catalog.json")
-            schema = read_json(directory / "schema/theme.schema.json")["properties"]
-            if catalog["schemaVersion"] != VERSION or schema["schemaVersion"]["const"] != VERSION:
+            collection = json.loads(path.read_text(encoding="utf-8-sig"))
+            if collection["schemaVersion"] != 1 or not isinstance(collection["themes"], list):
                 return
-            entries = catalog["themes"]
-            token_specs = schema["tokens"]["properties"]
-            if set(token_specs) != set(ROLE_TOKENS.values()) | {"overlay"}:
-                return
-            id_pattern = schema["id"]["pattern"]
         except (OSError, ValueError, KeyError, TypeError):
             return
-        for entry in entries if isinstance(entries, list) else ():
+        for item in collection["themes"]:
             try:
-                key = entry["id"]
-                if not re.fullmatch(id_pattern, key) or entry["path"] != f"themes/{key}.json":
+                key = item["id"]
+                family_id = item.get("familyId", key)
+                mode = item["appearance"]
+                if (item["schemaVersion"] != 1 or key == SYSTEM or key in self.palettes
+                        or not all(re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", value) for value in (key, family_id))
+                        or mode not in ("light", "dark")
+                        or not all(isinstance(item[k], str) and item[k].strip() for k in ("name", "description"))):
                     continue
-                item = read_json(directory / entry["path"])
-                if (item["id"] != key or item["schemaVersion"] != VERSION or
-                        not re.fullmatch(id_pattern, item["familyId"]) or item["appearance"] not in ("light", "dark") or
-                        not all(isinstance(item[k], str) and item[k].strip() for k in ("name", "description"))):
+                swatches = item["swatches"]
+                if not all(re.fullmatch(r"#[0-9A-Fa-f]{6}", color) for color in swatches.values()):
                     continue
-                tokens = item["tokens"]
-                if tokens.keys() != token_specs.keys() or not all(
-                        re.fullmatch(spec["pattern"], tokens[token]) for token, spec in token_specs.items()):
+                colors = {role: swatches[item["roles"][token]] for role, token in ROLE_TOKENS.items()}
+                opacity = item["treatments"]["scrimOpacity"]
+                if type(opacity) not in (float, int) or not 0 <= opacity <= 1:
                     continue
-                family = self.families.setdefault(item["familyId"], {})
-                if key in self.palettes or item["appearance"] in family:
+                family = self.families.setdefault(family_id, {})
+                if mode in family:
                     continue
-                self.palettes[key] = item
-                family[item["appearance"]] = key
-            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                self.palettes[key] = dict(item, familyId=family_id, colors=colors)
+                family[mode] = key
+            except (KeyError, TypeError, AttributeError):
                 continue
 
     def resolve(self, choice, dark):

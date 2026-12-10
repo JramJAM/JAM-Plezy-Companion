@@ -3,7 +3,6 @@ from dataclasses import replace
 import ctypes
 import json
 from pathlib import Path
-import shutil
 import sys
 import tempfile
 import tkinter as tk
@@ -21,25 +20,24 @@ import theme_dialogs
 
 class ThemeTests(unittest.TestCase):
     def test_catalog_and_variants(self):
-        catalog = json.loads((BUNDLE / "catalog.json").read_text())
+        catalog = json.loads(BUNDLE.read_text(encoding="utf-8"))
         lib = ThemeLibrary()
-        self.assertEqual(list(lib.palettes), [item["id"] for item in catalog["themes"]])
+        ids = [item["id"] for item in catalog["themes"]]
+        self.assertEqual(len(ids), 22)
+        self.assertEqual(list(lib.palettes), ids)
+        self.assertEqual((ids[0], ids[-1]), ("concrete-sage", "apricot-ink"))
         with tempfile.TemporaryDirectory() as tmp:
-            bundle = Path(tmp) / "library"
-            shutil.copytree(BUNDLE, bundle)
-            sample = dict(next(iter(lib.palettes.values())))
-            family = sample["familyId"]
-            sample.update(id="companion", appearance="light")
-            (bundle / "themes/companion.json").write_text(json.dumps(sample))
-            catalog["themes"].append({"id": "companion", "path": "themes/companion.json"})
-            (bundle / "catalog.json").write_text(json.dumps(catalog))
+            bundle = Path(tmp) / "collection.json"
+            sample = dict(catalog["themes"][0], id="companion", familyId=ids[0], appearance="dark")
+            catalog["themes"].append(sample)
+            bundle.write_text(json.dumps(catalog))
             paired = ThemeLibrary(bundle)
-            self.assertEqual(paired.resolve("family:" + family, False)["id"], "companion")
-            self.assertEqual(paired.resolve("family:" + family, True)["appearance"], "dark")
-            sample["tokens"]["background"] = "invalid"
-            (bundle / "themes/companion.json").write_text(json.dumps(sample))
-            self.assertIsNone(ThemeLibrary(bundle).resolve("companion", False))
-            self.assertIsNone(ThemeLibrary(Path(tmp)).resolve("missing", True))
+            self.assertEqual(paired.resolve("family:" + ids[0], True)["id"], "companion")
+            self.assertEqual(paired.resolve("family:" + ids[0], False)["id"], ids[0])
+            sample["roles"] = dict(sample["roles"], inputBackground="missing-swatch")
+            bundle.write_text(json.dumps(catalog))
+            self.assertEqual(list(ThemeLibrary(bundle).palettes), ids)
+            self.assertIsNone(ThemeLibrary(Path(tmp) / "missing.json").resolve("missing", True))
 
     def test_picker_windows_and_restart(self):
         source = WinRTColors()
@@ -88,30 +86,37 @@ class ThemeTests(unittest.TestCase):
                     _, preview, button = picker.cards[key]
                     button.invoke()
                     editor.root.update()
-                    tokens = palette["tokens"]
+                    tokens = {role: palette["swatches"][ref] for role, ref in palette["roles"].items()}
                     self.assertEqual(button["text"], "✓ Selected")
-                    self.assertTrue(preview.find_all())
+                    self.assertEqual([preview.itemcget(i, "fill") for i in preview.find_all()
+                                      if preview.type(i) == "oval"], list(palette["swatches"].values()))
+                    self.assertTrue(editor.mode_button.instate(["disabled"]))
                     self.assertEqual(editor.appearance.resources.dark, palette["appearance"] == "dark")
                     for name, page in editor.pages.items():
                         editor.open_page(name)
-                        self.assertEqual(page["bg"], tokens["background"])
-                    self.assertEqual(picker.window["bg"], tokens["background"])
-                    self.assertEqual(editor.switcher.window["bg"], tokens["background"])
-                    self.assertEqual(sw.compact["bg"], tokens["background"])
-                    self.assertEqual(dialog["bg"], tokens["background"])
-                    self.assertEqual(editor.config["bg"], tokens["surfaceSecondary"])
-                    self.assertEqual(style.lookup("Treeview", "background", ["selected"]), tokens["selectionBackground"])
-                    self.assertEqual(style.lookup("Accent.TButton", "background", ["pressed"]), tokens["accentActive"])
+                        self.assertEqual(page["bg"], tokens["appBackground"])
+                    self.assertEqual(picker.window["bg"], tokens["appBackground"])
+                    self.assertEqual(editor.switcher.window["bg"], tokens["appBackground"])
+                    self.assertEqual(sw.compact["bg"], tokens["appBackground"])
+                    self.assertEqual(dialog["bg"], tokens["appBackground"])
+                    self.assertEqual(editor.config["bg"], tokens["inputBackground"])
+                    self.assertEqual(style.lookup("Treeview", "background", ["selected"]), tokens["selectedBackground"])
+                    self.assertEqual(style.lookup("Accent.TButton", "background", ["pressed"]), tokens["primaryPressed"])
+                    self.assertEqual(style.lookup("Treeview", "foreground", ["selected"]), tokens["selectedForeground"])
+                    self.assertEqual(style.lookup("Accent.TButton", "foreground", ["pressed"]), tokens["onPrimaryPressed"])
+                    self.assertEqual(style.lookup("Accent.TButton", "foreground", ["active"]), tokens["onPrimaryHover"])
+                    self.assertEqual(style.lookup("Sidebar.TCheckbutton", "foreground"), tokens["navigationText"])
+                    self.assertEqual(editor.config["fg"], tokens["inputText"])
                     self.assertEqual(json.loads(journal.read_text())["appearance_theme"], key)
                 provider.return_value = replace(system, dark=not system.dark)
                 editor.apply_appearance()
-                self.assertEqual(editor.root["bg"], tokens["background"])
+                self.assertEqual(editor.root["bg"], tokens["appBackground"])
                 provider.return_value = replace(system, high_contrast=True)
                 editor.apply_appearance()
                 self.assertEqual(editor.root["bg"], system.system[0])
                 provider.return_value = system
                 editor.apply_appearance()
-                self.assertEqual(editor.root["bg"], tokens["background"])
+                self.assertEqual(editor.root["bg"], tokens["appBackground"])
                 sw.finish_key_recorder(False)
                 sw.set_compact(True)
                 editor.root.update_idletasks()
@@ -127,7 +132,7 @@ class ThemeTests(unittest.TestCase):
             editor = start()
             try:
                 self.assertEqual(editor.appearance.choice, key)
-                self.assertEqual(editor.root["bg"], tokens["background"])
+                self.assertEqual(editor.root["bg"], tokens["appBackground"])
                 editor.theme_button.invoke()
                 editor.theme_picker.cards[SYSTEM][2].invoke()
                 self.assertEqual(editor.appearance.choice, SYSTEM)
@@ -136,7 +141,7 @@ class ThemeTests(unittest.TestCase):
             finally:
                 stop(editor)
             saved = json.loads(journal.read_text())
-            saved["appearance_theme"] = "retired-palette"
+            saved["appearance_theme"] = "midnight-circuit"
             journal.write_text(json.dumps(saved))
             editor = start()
             try:

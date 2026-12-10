@@ -83,14 +83,16 @@ class ThemePicker:
         # Miniature navigation, content panel, action and palette swatches.
         block(0, 0, width * .18, 58, colors.sidebar)
         for y in (10, 21, 32):
-            block(6, y, width * .15, y + 3, colors.button if y == 10 else colors.secondary)
+            block(6, y, width * .15, y + 3, colors.sidebar_focus if y == 10 else colors.sidebar_text)
         block(width * .22, 6, width * .66, 51, colors.panel)
         block(width * .25, 13, width * .52, 17, colors.text)
         block(width * .25, 22, width * .60, 25, colors.muted)
         block(width * .25, 32, width * .42, 44, colors.button)
-        for i, swatch in enumerate((colors.button, colors.detail, colors.elevated, colors.text)):
-            x = width * .70 + (i % 2) * 20
-            y = 9 + (i // 2) * 20
+        swatches = (palette["swatches"].values() if palette and not self.app.system.high_contrast
+                    else (colors.button, colors.detail, colors.elevated, colors.text))
+        for i, swatch in enumerate(swatches):
+            x = width * .70 + (i % 3) * 20
+            y = 9 + (i // 3) * 20
             canvas.create_oval(x, y, x + 15, y + 15, fill=swatch, outline=colors.strong)
 
     def refresh(self):
@@ -100,7 +102,7 @@ class ThemePicker:
             self.contrast_note.pack_forget()
         for key, (card, _, button) in self.cards.items():
             selected = key == self.app.choice
-            card.configure(highlightbackground=self.editor.colors.focus if selected else self.editor.colors.border)
+            card.configure(highlightbackground=self.editor.colors.selected_border if selected else self.editor.colors.border)
             button.configure(text="✓ Selected" if selected else "Select",
                              style="Accent.TButton" if selected else "TButton")
             self.draw_preview(key)

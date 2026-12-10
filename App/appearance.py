@@ -7,7 +7,7 @@ import weakref
 import winreg
 import tkinter as tk
 from tkinter import font, ttk
-from theme_library import ROLE_TOKENS, SYSTEM, ThemeLibrary
+from theme_library import SYSTEM, ThemeLibrary
 
 
 def setting(path, name, default):
@@ -194,13 +194,15 @@ class Colors:
         values.update(focus=values["accent"], strong=values["border"], elevated=values["panel"],
                       pressed=values["button"], success=values["accent"], error=values["warn"],
                       information=values["accent"], secondary=values["muted"], detail=values["accent"])
+        values.update(sidebar_text=values["caption"], sidebar_focus=values["focus"],
+                      selected_border=values["focus"], input_text=values["text"], input_border=values["strong"],
+                      hover_text=values["button_text"], pressed_text=values["button_text"],
+                      secondary_button=values["panel"], secondary_button_text=values["caption"], overlay=values["bg"])
         self.overlay_opacity = 0
-        values["overlay"] = values["bg"]
         if palette and not resources.high_contrast:
-            t = palette["tokens"]
-            values.update({role: t[token] for role, token in ROLE_TOKENS.items()})
-            values["overlay"] = t["overlay"][:7]
-            self.overlay_opacity = int(t["overlay"][7:], 16) / 255 if resources.transparent else 0
+            values.update(palette["colors"])
+            if resources.transparent:
+                self.overlay_opacity = palette["treatments"]["scrimOpacity"]
         for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
             values["panel_" + role] = caption if resources.high_contrast else values[role]
         for role, value in values.items():
@@ -240,11 +242,11 @@ class Appearance:
         style.map(".", foreground=[("disabled", colors.disabled)],
                   background=[("disabled", colors.panel), ("active", colors.panel)],
                   selectbackground=[("!focus", colors.select)], selectforeground=[("!focus", colors.selected)])
-        style.configure("TEntry", bordercolor=colors.strong)
+        style.configure("TEntry", bordercolor=colors.input_border)
         style.map("TEntry", lightcolor=[("focus", colors.focus)], bordercolor=[("focus", colors.focus)])
         style.map("TCombobox", bordercolor=[("focus", colors.focus)], background=[("active", colors.panel)],
                   arrowcolor=[("disabled", colors.disabled)])
-        style.configure("TButton", background=colors.panel, foreground=colors.caption, bordercolor=colors.strong,
+        style.configure("TButton", background=colors.secondary_button, foreground=colors.secondary_button_text, bordercolor=colors.strong,
                         lightcolor=colors.panel, darkcolor=colors.panel, padding=(12, 7), font=self.typeface())
         style.map("TButton", background=[("active", colors.select)], foreground=[("disabled", colors.disabled), ("active", colors.selected)])
         style.map("TButton", lightcolor=[("pressed", colors.panel)], darkcolor=[("pressed", colors.border)],
@@ -254,13 +256,14 @@ class Appearance:
         style.configure("Accent.TButton", background=colors.button, foreground=colors.button_text,
                         lightcolor=colors.button, darkcolor=colors.button, bordercolor=colors.strong)
         style.map("Accent.TButton", background=[("disabled", colors.panel), ("pressed", colors.pressed), ("active", colors.hover)],
-                  foreground=[("disabled", colors.disabled), ("!disabled", colors.button_text)])
+                  foreground=[("disabled", colors.disabled), ("pressed", colors.pressed_text),
+                              ("active", colors.hover_text), ("!disabled", colors.button_text)])
         style.configure("App.TCheckbutton", background=colors.bg, foreground=colors.text, font=self.typeface())
         style.map("App.TCheckbutton", background=[("active", colors.bg)])
-        style.configure("TCombobox", foreground=colors.text, fieldbackground=colors.input, background=colors.panel,
-                        bordercolor=colors.strong, arrowcolor=colors.muted, lightcolor=colors.border, darkcolor=colors.border, padding=3)
-        style.map("TCombobox", foreground=[("disabled", colors.disabled), ("readonly", colors.text)], fieldbackground=[("readonly", colors.input)],
-                  selectbackground=[("readonly", colors.input)], selectforeground=[("readonly", colors.text)])
+        style.configure("TCombobox", foreground=colors.input_text, fieldbackground=colors.input, background=colors.panel,
+                        bordercolor=colors.input_border, arrowcolor=colors.muted, lightcolor=colors.border, darkcolor=colors.border, padding=3)
+        style.map("TCombobox", foreground=[("disabled", colors.disabled), ("readonly", colors.input_text)], fieldbackground=[("readonly", colors.input)],
+                  selectbackground=[("readonly", colors.input)], selectforeground=[("readonly", colors.input_text)])
         style.configure("Treeview", rowheight=self.typeface().metrics("linespace") + 6)
         style.configure("TCheckbutton", indicatorbackground=colors.input, indicatorforeground=colors.text)
         style.map("TCheckbutton", indicatorbackground=[("selected", colors.select)],
@@ -268,7 +271,7 @@ class Appearance:
         for pattern in ("*TEntry.font", "*TCombobox.font", "*TCombobox*Listbox.font"):
             root.option_add(pattern, self.typeface())
         root.option_add("*TCombobox*Listbox.background", colors.input)
-        root.option_add("*TCombobox*Listbox.foreground", colors.text)
+        root.option_add("*TCombobox*Listbox.foreground", colors.input_text)
         root.option_add("*TCombobox*Listbox.selectBackground", colors.select)
         root.option_add("*TCombobox*Listbox.selectForeground", colors.selected)
         for orientation in ("Vertical", "Horizontal"):
@@ -277,11 +280,12 @@ class Appearance:
                             lightcolor=colors.border, darkcolor=colors.border, arrowcolor=colors.muted, arrowsize=10)
             style.map(scrollbar, background=[("pressed", colors.select), ("active", colors.muted)])
 
-        style.configure("Sidebar.TCheckbutton", background=colors.sidebar, foreground=colors.caption, font=self.typeface())
+        style.configure("Sidebar.TCheckbutton", background=colors.sidebar, foreground=colors.sidebar_text,
+                        focuscolor=colors.sidebar_focus, font=self.typeface())
         style.map("Sidebar.TCheckbutton", background=[("active", colors.sidebar)])
         style.configure("Deband.TCheckbutton", background=colors.panel, foreground=colors.caption, font=self.typeface())
         style.map("Deband.TCheckbutton", background=[("active", colors.panel)])
-        style.configure("TEntry", foreground=colors.text, fieldbackground=colors.input, insertcolor=colors.text)
+        style.configure("TEntry", foreground=colors.input_text, fieldbackground=colors.input, insertcolor=colors.input_text)
         style.configure("Treeview", background=colors.input, fieldbackground=colors.input, foreground=colors.text)
         style.map("Treeview", background=[("selected", colors.select)], foreground=[("selected", colors.selected)])
         style.configure("Treeview.Heading", foreground=colors.caption, background=colors.panel, font=self.typeface(bold=True))
@@ -377,7 +381,7 @@ class Appearance:
             dark = w.BOOL(self.resources.dark and not self.resources.high_contrast)
             c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), 20, c.byref(dark), c.sizeof(dark))
             # Windows 11 caption and caption text. DEFAULT releases an earlier override.
-            for attribute, color in ((35, self.colors.sidebar), (36, self.colors.text)):
+            for attribute, color in ((35, self.colors.sidebar), (36, self.colors.sidebar_text)):
                 value = w.DWORD(int.from_bytes(bytes(channels(color)), "little") if self.palette else 0xffffffff)
                 c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), attribute, c.byref(value), c.sizeof(value))
 
@@ -389,7 +393,7 @@ class Appearance:
             popup = str(node) + ".popdown.f.l"
             if node.tk.call("winfo", "exists", popup):
                 colors = self.colors
-                node.tk.call(popup, "configure", "-background", colors.input, "-foreground", colors.text,
+                node.tk.call(popup, "configure", "-background", colors.input, "-foreground", colors.input_text,
                              "-selectbackground", colors.select, "-selectforeground", colors.selected)
         for child in node.winfo_children():
             self.refresh_windows(child)
