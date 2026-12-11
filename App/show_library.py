@@ -3,8 +3,9 @@ from collections import Counter
 import json
 import sqlite3
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
+import theme_dialogs as messagebox
 from shows import cached_show_titles
 
 
@@ -64,7 +65,7 @@ class ShowLibrary:
 
     def update_row_colors(self):
         colors = self.editor.colors
-        self.tree.tag_configure("alternate", background=colors.alternate_row, foreground=colors.panel_text)
+        self.tree.tag_configure("alternate", background=colors.row_background(1), foreground=colors.alternate_text)
 
     def keys(self):
         local = self.store.local
@@ -80,12 +81,13 @@ class ShowLibrary:
         self.refresh()
 
     def refresh(self):
-        snapshot = (self.store.local, self.search.get(), self.editor.document["presets"])
+        local = self.store.local
+        snapshot = (local.get("show_titles", {}), local.get("switcher", {}).get("shows", {}),
+                    self.store.subtitles, self.search.get(), self.editor.document["presets"])
         if snapshot == self.snapshot:
             return
         self.snapshot = snapshot
-        local, query, presets = snapshot
-        titles = local.get("show_titles", {})
+        titles, _, _, query, presets = snapshot
         keys = self.keys()
         counts = Counter(titles.get(key) for key in keys)
         rows = []
@@ -110,7 +112,8 @@ class ShowLibrary:
             target = wanted if wanted and self.tree.exists(wanted) else self.tree.get_children()[0]
             self.tree.selection_set(target)
             self.tree.see(target)
-        self.note.configure(text="" if rows else ("No matching shows." if keys else "Play an episode in Plezy to add its show."))
+        note = "" if rows else ("No matching shows." if keys else "Play an episode in Plezy to add its show.")
+        self.editor.appearance.configure_status(self.note, note, "information")
         self.load_selection()
 
     def load_selection(self):
@@ -145,7 +148,7 @@ class ShowLibrary:
             if section == "preset":
                 row = self.preset.current()
                 if row < 0 and not clear:
-                    self.note.configure(text="Choose a preset to save.")
+                    self.editor.appearance.configure_status(self.note, "Choose a preset to save.", "warn")
                     return
                 self.store.set_show_preset(key, None if clear else self.editor.document["presets"][row])
                 if self.editor.playing_show and self.editor.playing_show[0] == key:
@@ -159,4 +162,5 @@ class ShowLibrary:
         self.refresh()
         self.editor.poll_live()
         self.editor.update_status()
-        self.note.configure(text=f"{section.capitalize()} {'cleared' if clear else 'saved'}.")
+        message = f"{section.capitalize()} {'cleared' if clear else 'saved'}."
+        self.editor.appearance.configure_status(self.note, message, "success")

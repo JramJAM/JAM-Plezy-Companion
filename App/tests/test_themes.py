@@ -1,0 +1,258 @@
+"""Exercise the real theme catalog, Tk controls and isolated preference journals."""
+from contextlib import contextmanager
+from dataclasses import replace
+import json
+from pathlib import Path
+import sys
+import tempfile
+import tkinter as tk
+from tkinter import ttk
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from appearance import Colors, WinRTColors, channels, contrast, read_resources
+from editor import Editor
+from presets import Store
+import theme_dialogs
+from theme_library import BUNDLE, SYSTEM, TOKENS, load_themes
+
+
+class ThemeTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.prefs = Path(temp.name) / "prefs.json"
+        self.journal = Path(temp.name) / "journal.json"
+        self.prefs.write_text("{}")
+        source = WinRTColors()
+        try:
+            self.system = replace(read_resources(source), high_contrast=False, transparent=True, scale=100)
+        finally:
+            source.close()
+        provider = patch("appearance.read_resources", return_value=self.system)
+        self.windows = provider.start()
+        self.addCleanup(provider.stop)
+
+    @contextmanager
+    def running_editor(self):
+        root = tk.Tk()
+        root.withdraw()
+        errors = []
+        root.report_callback_exception = lambda *error: errors.append(error)
+        editor = Editor(root, Store(self.prefs, self.journal, set), self.prefs.with_name("unused.exe"))
+        try:
+            root.deiconify()
+            root.update()
+            yield editor
+            self.assertFalse(errors, errors)
+        finally:
+            editor.show("current")  # Drop only this fixture's unsaved draft.
+            editor.close()
+            editor.pool.shutdown(wait=True)
+
+    def test_exact_catalog_and_contrast(self):
+        items = json.loads(BUNDLE.read_bytes())["themes"]
+        themes = load_themes()
+        self.assertEqual(len(themes), 22)
+        self.assertEqual(list(themes), [item["id"] for item in items])
+        for item, theme in zip(items, themes.values()):
+            with self.subTest(theme=theme.id), patch("appearance.blend", side_effect=AssertionError):
+                self.assertEqual(theme.name, item["name"])
+                self.assertEqual(theme.swatches, tuple(item["swatches"].values()))
+                self.assertEqual(theme.roles, {k: item["swatches"][v] for k, v in item["roles"].items()})
+                colors = Colors(self.system, theme)
+                for role, token in TOKENS.items():
+                    self.assertEqual(getattr(colors, role), theme.roles[token])
+                for color in vars(colors).values():
+                    if isinstance(color, str):
+                        self.assertIn(color, theme.swatches)
+                for surface, ink in (
+                    ("bg", "text"), ("bg", "muted"), ("sidebar", "sidebar_text"),
+                    ("panel", "panel_muted"), ("alternate_row", "panel_muted"), ("input", "input_text"),
+                    ("button", "button_text"), ("hover", "hover_text"), ("pressed", "pressed_text"),
+                    ("select", "selected"), ("secondary_button", "secondary_button_text"),
+                    ("success_bg", "success"), ("warn_bg", "warn"), ("error_bg", "error"),
+                    ("information_bg", "information"), ("panel", "disabled"),
+                ):
+                    self.assertGreaterEqual(contrast(getattr(colors, surface), getattr(colors, ink)), 4.5,
+                                            (surface, ink))
+
+    def test_missing_invalid_and_replaced_catalog(self):
+        sample = json.loads(BUNDLE.read_bytes())["themes"][0]
+        bundle = self.prefs.with_name("catalog.json")
+        self.journal.write_text(json.dumps({"appearance_theme": sample["id"]}))
+        with patch("theme_library.BUNDLE", bundle):
+            self.assertEqual(load_themes(), {})
+            for raw in (b"{", b"[]", b"null", b'{"schemaVersion":2,"themes":{}}', b"\xff"):
+                bundle.write_bytes(raw)
+                self.assertEqual(load_themes(), {})
+            invalid = [None, {}, dict(sample, id=SYSTEM), dict(sample, name=""),
+                       dict(sample, swatches=[]), dict(sample, swatches={"s1": "invalid"}),
+                       dict(sample, roles={**sample["roles"], "inputText": "absent"}),
+                       dict(sample, treatments={"scrimOpacity": 2})]
+            bundle.write_text(json.dumps({"schemaVersion": 2, "themes": invalid}))
+            with self.running_editor() as editor:
+                self.assertIsNone(editor.appearance.theme_id)
+                editor.theme_button.invoke()
+                self.assertEqual(list(editor.theme_picker.cards), [None])
+                self.assertEqual(editor.root["bg"], Colors(self.system).bg)
+            self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], sample["id"])
+            added = dict(sample, id="new-choice", name="New choice")
+            bundle.write_text(json.dumps({"schemaVersion": 2, "themes": [added, *invalid, sample]}))
+            with self.running_editor() as editor:
+                self.assertEqual(editor.appearance.theme_id, sample["id"])
+                editor.theme_button.invoke()
+                self.assertEqual(list(editor.theme_picker.cards), [None, added["id"], sample["id"]])
+
+    def test_switch_every_card_in_open_windows(self):
+        self.prefs.write_text(json.dumps({"mpv_config_presets": json.dumps([{"name": "Demo", "text": ""}])}))
+        with self.running_editor() as editor:
+            root = editor.root
+            self.assertIsNone(editor.appearance.theme_id)
+            self.assertFalse(self.journal.exists())
+            editor.open_switcher()
+            sw = editor.switcher
+            editor.open_page("Conf Edit")
+            editor.config.insert("end", "# unfinished")
+            popup = str(root.tk.call("ttk::combobox::PopdownWindow", editor.default_picker)) + ".f.l"
+            editor.theme_button.invoke()
+            picker = editor.theme_picker
+            root.update()
+            self.assertEqual(list(picker.cards), [None, *editor.appearance.themes])
+            self.assertTrue(picker.cards[None]["text"].startswith("✓"))
+            sw.open_key_recorder()
+            style = ttk.Style(root)
+            for key, theme in editor.appearance.themes.items():
+                with self.subTest(theme=key):
+                    picker.cards[key].invoke()
+                    root.update_idletasks()
+                    r = theme.roles
+                    self.assertEqual(editor.appearance.theme_id, key)
+                    self.assertEqual(editor.appearance.resources.dark, theme.dark)
+                    self.assertTrue(editor.mode_button.instate(["disabled"]))
+                    self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], key)
+                    self.assertEqual([k for k, b in picker.cards.items() if b["text"].startswith("✓")], [key])
+                    image = picker.previews[key]
+                    for i, swatch in enumerate(theme.swatches):
+                        x = int((i + .5) * image.width() / len(theme.swatches))
+                        self.assertEqual(image.get(x, round(image.height() * .92)), channels(swatch))
+                    for widget in (root, sw.window, sw.full, sw.compact, sw.key_recorder.window,
+                                   picker.window, *editor.pages.values()):
+                        self.assertEqual(widget["bg"], r["appBackground"])
+                    self.assertEqual(editor.config["bg"], r["inputBackground"])
+                    self.assertEqual(editor.config["fg"], r["inputText"])
+                    self.assertEqual(root.tk.call(popup, "cget", "-background"), r["inputBackground"])
+                    self.assertIn("# unfinished", editor.text())
+                    self.assertEqual(editor.listbox.itemcget(0, "bg"), r["surface"])
+                    self.assertEqual(editor.listbox.itemcget(1, "bg"), r["alternateSurface"])
+                    cards = [w for w in editor.pages["Select Module"].winfo_children() if isinstance(w, tk.Frame)]
+                    self.assertEqual([c["bg"] for c in cards], [r["surface"], r["alternateSurface"], r["surface"]])
+                    self.assertEqual(editor.screenshots.status["bg"], r["informationBackground"])
+                    self.assertEqual(editor.screenshots.status["fg"], r["informationForeground"])
+                    self.assertEqual(style.lookup("Treeview", "background", ["selected"]), r["selectedBackground"])
+                    self.assertEqual(style.lookup("Treeview", "bordercolor", ["focus"]), r["focusIndicator"])
+                    self.assertEqual(style.lookup("Sidebar.TCheckbutton", "foreground"), r["navigationText"])
+                    disabled = style.lookup("Sidebar.TCheckbutton", "foreground", ["disabled"])
+                    self.assertGreaterEqual(contrast(disabled, r["navigationBackground"]), 4.5)
+                    self.assertEqual(style.lookup("Navigation.Accent.TButton", "bordercolor"), r["navigationFocus"])
+                    for state, action in (("active", "Hover"), ("pressed", "Pressed")):
+                        self.assertEqual(style.lookup("Accent.TButton", "background", [state]), r["primary" + action])
+                        self.assertEqual(style.lookup("Accent.TButton", "foreground", [state]), r["onPrimary" + action])
+            sw.finish_key_recorder(False)
+            sw.set_compact(True)
+            root.update()
+            self.assertTrue(sw.compact.winfo_ismapped())
+            self.assertEqual(sw.compact["bg"], editor.colors.bg)
+
+    def test_restart_contrast_override_and_restore_system(self):
+        first, second = list(load_themes())[:2]
+        with self.running_editor() as editor:
+            editor.mode_button.invoke()
+            editor.select_theme(first)
+            self.assertIsNone(editor.appearance.dark_override)
+            editor.store.configure_switcher(opacity=65)
+        with self.running_editor() as editor:
+            app = editor.appearance
+            self.assertEqual(app.theme_id, first)
+            original = editor.root["bg"]
+            editor.open_themes()
+            editor.open_switcher()
+            switched = replace(self.system, dark=not self.system.dark, background=self.system.foreground,
+                               foreground=self.system.background, accents=self.system.accents[::-1])
+            self.windows.return_value = switched
+            editor.apply_appearance()
+            self.assertEqual(editor.root["bg"], original)
+            self.assertEqual(editor.colors.button, app.themes[first].roles["primaryAction"])
+            self.windows.return_value = replace(switched, high_contrast=True, scale=150)
+            editor.apply_appearance()
+            self.assertEqual(editor.root["bg"], switched.system[0])
+            self.assertEqual(editor.switcher.window.attributes("-alpha"), 1)
+            self.assertIsNone(app.theme)
+            editor.theme_picker.cards[second].invoke()
+            self.assertTrue(editor.theme_picker.cards[second]["text"].startswith("✓"))
+            self.assertEqual(editor.root["bg"], switched.system[0])
+            self.windows.return_value = replace(switched, transparent=False)
+            editor.apply_appearance()
+            self.assertEqual(editor.root["bg"], app.themes[second].roles["appBackground"])
+            self.assertEqual(editor.colors.overlay_opacity, 0)
+            editor.theme_picker.cards[None].invoke()
+            self.assertEqual(app.resources, self.windows.return_value)
+            self.assertEqual(editor.colors.button, switched.accents[0])
+            self.assertFalse(editor.mode_button.instate(["disabled"]))
+            self.windows.return_value = self.system
+            editor.apply_appearance()
+            self.assertEqual(editor.root["bg"], Colors(self.system).bg)
+            editor.mode_button.invoke()
+            editor.theme_picker.cards[None].invoke()
+            self.assertEqual(app.resources, self.system)
+        with self.running_editor() as editor:
+            self.assertIsNone(editor.appearance.theme_id)
+            self.assertEqual(editor.store.local["appearance_theme"], SYSTEM)
+            self.assertEqual(editor.store.switcher_opacity, 65)
+
+    def test_themed_confirmation_and_native_fallback(self):
+        with self.running_editor() as editor:
+            root = editor.root
+            with patch.object(theme_dialogs.messagebox, "askyesno", return_value=True) as native:
+                self.assertTrue(theme_dialogs.askyesno("Question", "Continue?", parent=root))
+                native.assert_called_once()
+            editor.select_theme(next(iter(editor.appearance.themes)))
+            observed = []
+
+            def cancel():
+                dialog = next(w for w in root.winfo_children()
+                              if isinstance(w, tk.Toplevel) and w.title() == "Question")
+                try:
+                    observed.append(dialog["bg"])
+                    self.windows.return_value = replace(self.system, high_contrast=True)
+                    editor.apply_appearance()
+                    observed.append(dialog["bg"])
+                finally:
+                    dialog.destroy()
+
+            root.after(100, cancel)
+            expected = editor.colors.elevated
+            self.assertIsNone(theme_dialogs.askyesnocancel("Question", "Save changes?", parent=root))
+            self.assertEqual(observed, [expected, self.system.system[2]])
+            self.assertIsNone(root.grab_current())
+            self.assertFalse(any(isinstance(w, tk.Toplevel) for w in root.winfo_children()))
+
+    def test_save_failure_and_discard_preserve_preferences(self):
+        key = next(iter(load_themes()))
+        with self.running_editor() as editor:
+            store = editor.store
+            with patch.object(store, "_save_local", side_effect=OSError("fixture")), \
+                    patch.object(theme_dialogs, "showerror") as error:
+                editor.select_theme(key)
+                error.assert_called_once()
+            self.assertIsNone(editor.appearance.theme_id)
+            store.configure_switcher(opacity=75)
+            store.stage(store.current, dict(store.current, active="deband=yes"), "")
+            pending = store.pending
+            editor.select_theme(key)
+            self.assertEqual(store.pending, pending)
+            store.discard()
+            self.assertEqual(store.local["appearance_theme"], key)
+            self.assertEqual(store.switcher_opacity, 75)
+            self.assertEqual(self.prefs.read_text(), "{}")

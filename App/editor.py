@@ -8,9 +8,12 @@ import re
 import sys
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 from appearance import Appearance, WindowsAppearanceNotifications
+import theme_dialogs as messagebox
+from theme_library import SYSTEM
+from theme_picker import ThemePicker
 from show_library import ShowLibrary, subtitle_description
 from screenshots import Screenshots
 from live import LivePlayer
@@ -66,7 +69,8 @@ class ComparisonKeyRecorder:
         label = switcher.editor.label
         label(area, "Press a key or shortcut", size=12, bold=True).pack(fill="x")
         self.field = self.appearance.make(tk.Label, area, text="Listening…", font=self.appearance.typeface(), bg=self.colors.input, fg=self.colors.accent, width=34,
-                              padx=8, pady=8, takefocus=True, highlightbackground=self.colors.border, highlightthickness=1)
+                              padx=8, pady=8, takefocus=True, highlightbackground=self.colors.input_border,
+                              highlightcolor=self.colors.focus, highlightthickness=1)
         self.field.pack(fill="x", pady=(7, 2))
         self.field.bind("<KeyPress>", self.press)
         self.field.bind("<KeyRelease>", self.release)
@@ -443,7 +447,8 @@ class Editor:
         self.row = None
         self.original_name = ""
         self.original_text = ""
-        self.appearance = Appearance(root)
+        self.appearance = root.appearance = Appearance(root, store.local.get("appearance_theme"))
+        self.theme_picker = None
         self.appearance_job = None
         self.build()
         self.appearance_notifications = WindowsAppearanceNotifications(root, self.apply_appearance)
@@ -461,8 +466,9 @@ class Editor:
         finally:
             self.appearance_job = self.root.after(750, self.refresh_appearance)
 
-    def apply_appearance(self):
-        if self.appearance.refresh():
+    def apply_appearance(self, *, selection_changed=False):
+        changed = self.appearance.refresh()
+        if changed:
             self.appearance.configure_styles()
             self.appearance.refresh_windows(self.root)
             self.update_mode_button()
@@ -470,13 +476,40 @@ class Editor:
             self.show_library.update_row_colors()
             if self.switcher:
                 self.switcher.apply_opacity()
+        if (changed or selection_changed) and self.theme_picker:
+            self.theme_picker.refresh()
+
+    def open_themes(self):
+        if self.theme_picker:
+            self.theme_picker.window.lift()
+            self.theme_picker.cards[self.appearance.theme_id].focus_set()
+        else:
+            self.theme_picker = ThemePicker(self)
+
+    def select_theme(self, theme_id):
+        if not isinstance(theme_id, str) or theme_id not in self.appearance.themes:
+            theme_id = None
+        choice = theme_id or SYSTEM
+        if choice != self.store.local.get("appearance_theme", SYSTEM):
+            try:
+                self.store.set_theme(choice)
+            except OSError as error:
+                owner = self.theme_picker.window if self.theme_picker else self.root
+                messagebox.showerror("Could not save theme", str(error), parent=owner)
+                return
+        self.appearance.theme_id = theme_id
+        self.appearance.dark_override = None
+        self.apply_appearance(selection_changed=True)
 
     def update_mode_button(self):
         resources = self.appearance.resources
         self.mode_button.configure(text="☾" if resources.dark else "☀")
-        self.mode_button.state(["disabled" if resources.high_contrast else "!disabled"])
+        locked = resources.high_contrast or self.appearance.theme_id is not None
+        self.mode_button.state(["disabled" if locked else "!disabled"])
 
     def toggle_mode(self):
+        if self.appearance.theme_id or self.appearance.resources.high_contrast:
+            return
         self.appearance.dark_override = not self.appearance.resources.dark
         self.apply_appearance()
 
@@ -509,6 +542,8 @@ class Editor:
         self.build_footer(content)
         self.mode_button = ttk.Button(content, style="Mode.TButton", width=2, command=self.toggle_mode)
         self.mode_button.place(relx=1, x=-12, y=12, anchor="ne")
+        self.theme_button = ttk.Button(content, text="🎨  Themes", command=self.open_themes)
+        self.theme_button.place(in_=self.mode_button, relx=0, rely=.5, x=-6, anchor="e")
         self.update_mode_button()
         launch_panel = self.appearance.make(tk.Frame, sidebar, bg=self.colors.sidebar)
         launch_panel.pack(side="bottom", fill="x", padx=10, pady=12)
@@ -527,7 +562,8 @@ class Editor:
                    ("TailShots", "Send new Plezy screenshots to a Tailscale device."))
         for index, (name, description) in enumerate(modules):
             background = self.colors.row_background(index)
-            card = self.appearance.make(tk.Frame, menu, bg=background, highlightbackground=self.colors.border, highlightthickness=1)
+            border = self.colors.alternate_border if index % 2 else self.colors.border
+            card = self.appearance.make(tk.Frame, menu, bg=background, highlightbackground=border, highlightthickness=1)
             card.pack(fill="x", padx=25, pady=(0, 8))
             ttk.Button(card, text=f"Open {name}", command=lambda name=name: self.open_page(name)).pack(
                 side="right", padx=16, pady=16)
@@ -586,9 +622,9 @@ class Editor:
         self.label(names, "Preset name", color=self.colors.muted).pack(anchor="w", pady=(0, 5))
         self.name = tk.StringVar()
         self.name_entry = self.appearance.make(tk.Entry, names, textvariable=self.name, bg=self.colors.input, fg=self.colors.input_text, insertbackground=self.colors.input_text,
-                                   disabledbackground=self.colors.panel, disabledforeground=self.colors.muted,
+                                   disabledbackground=self.colors.panel, disabledforeground=self.colors.disabled,
                                    font=self.appearance.typeface(13), relief="flat",
-                                   highlightthickness=1, highlightbackground=self.colors.strong, highlightcolor=self.colors.focus)
+                                   highlightthickness=1, highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
         self.name_entry.pack(fill="x", ipady=7)
 
         self.build_deband(right)
@@ -597,10 +633,10 @@ class Editor:
         config_header.pack(fill="x", pady=(0, 5))
         self.label(config_header, "mpv.conf", color=self.colors.muted, bold=True).pack(side="left")
         self.label(config_header, "Use option=value and # for comments.", color=self.colors.muted).pack(side="left", padx=10)
-        edit_frame = self.appearance.make(tk.Frame, right, bg=self.colors.input, highlightbackground=self.colors.border, highlightthickness=1)
+        edit_frame = self.appearance.make(tk.Frame, right, bg=self.colors.input, highlightbackground=self.colors.input_border, highlightthickness=1)
         edit_frame.pack(fill="both", expand=True)
         self.config = self.appearance.make(tk.Text, edit_frame, bg=self.colors.input, fg=self.colors.input_text, font=self.appearance.typeface(12, fixed=True), selectbackground=self.colors.select,
-                              selectforeground=self.colors.selected, insertbackground=self.colors.accent, relief="flat", highlightthickness=0, undo=True,
+                              selectforeground=self.colors.selected, insertbackground=self.colors.input_text, relief="flat", highlightthickness=0, undo=True,
                               wrap="none", width=1, height=1, padx=12, pady=10)
         yscroll = ttk.Scrollbar(edit_frame, command=self.config.yview)
         xscroll = ttk.Scrollbar(edit_frame, orient="horizontal", command=self.config.xview)
@@ -668,7 +704,7 @@ class Editor:
         self.subtitle_position.pack(anchor="w", pady=(4, 16))
         self.label(area, "Dialogue size (%)", bold=True).pack(anchor="w")
         self.subtitle_size = self.appearance.make(tk.Scale, area, from_=50, to=250, resolution=5, orient="horizontal",
-                                      length=260, bg=self.colors.bg, fg=self.colors.text, troughcolor=self.colors.border, highlightthickness=0)
+                                      length=260, bg=self.colors.bg, fg=self.colors.text, highlightthickness=0)
         self.subtitle_size.pack(anchor="w")
         actions = self.appearance.make(tk.Frame, area, bg=self.colors.bg)
         actions.pack(anchor="w", pady=16)
@@ -783,7 +819,7 @@ class Editor:
             value = self.deband_values[key] = tk.StringVar()
             entry = self.appearance.make(tk.Entry, field, textvariable=value, width=8, bg=self.colors.input, fg=self.colors.input_text,
                              insertbackground=self.colors.input_text, font=self.appearance.typeface(), relief="flat", highlightthickness=1,
-                             highlightbackground=self.colors.strong, highlightcolor=self.colors.focus)
+                             highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
             entry.pack(fill="x", ipady=3)
             entry.bind("<FocusOut>", self.commit_deband_fields)
             entry.bind("<Return>", self.commit_deband_fields)
@@ -812,7 +848,7 @@ class Editor:
     def style_preset_rows(self, active):
         colors = self.colors
         for index, row in enumerate(self.rows):
-            foreground = colors.panel_text if index % 2 else colors.text
+            foreground = colors.alternate_text if index % 2 else colors.text
             if row == active:
                 foreground = colors.panel_accent if index % 2 else colors.accent
             self.listbox.itemconfigure(index, bg=colors.row_background(index), fg=foreground)
@@ -872,7 +908,8 @@ class Editor:
                 frame.pack(fill="both", expand=True)
             else:
                 frame.pack_forget()
-            self.navigation[key].configure(style="Accent.TButton" if key == name else "TButton")
+            selected = "Accent.TButton" if key == "Per-Show Settings" else "Navigation.Accent.TButton"
+            self.navigation[key].configure(style=selected if key == name else "TButton")
         self.page = name
         if name == "Per-Show Settings":
             self.playback_bar.pack_forget()
@@ -1405,14 +1442,14 @@ class Editor:
             detail = "Saved in Conf Edit. Syncs to Plezy when it closes."
         if self.playing_show and self.pids and enabled:
             status = f"{self.playing_show[1]}  ·  {status}"
-        status_color = self.colors.information
+        role = "information"
         if self.error:
-            status_color = self.colors.error
+            role = "error"
         elif state == "partial":
-            status_color = self.colors.warn
+            role = "warn"
         elif state == "live":
-            status_color = self.colors.success
-        self.appearance.configure(self.connection, text=status, fg=status_color)
+            role = "success"
+        self.appearance.configure_status(self.connection, status, role, panel=True)
         self.status.configure(text=detail)
         if self.switcher:
             active = self.active_index()

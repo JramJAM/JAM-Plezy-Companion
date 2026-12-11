@@ -2,9 +2,19 @@
 
 Conf Edit is a Windows editor for Plezy’s MPV presets. Launch **JAM Plezy.cmd** to open **Select Module**. Select **Conf Edit** in the left sidebar to access your current configuration and saved Plezy presets. You can return to **Select Module** while Conf Edit continues monitoring playback. It uses Python 3.10 or newer with Tkinter and works with Python installed through `uv`.
 
-JAM Plezy starts in the Windows app mode and follows your Windows accent color. The sun (☀) indicates light mode and the moon (☾) indicates dark mode. Click the button to switch modes for this session. Switch back to the Windows mode or restart JAM Plezy to resume following Windows automatically.
+## Themes
 
-The editor and floating switcher respond to Windows text scaling and contrast settings. High contrast disables the mode button. The switcher uses full opacity when high contrast is on or transparency effects are off.
+Open **🎨 Themes** in the upper right, beside the sun/moon button. Choose **System Default** or one of the 22 Modern Color Schemes cards. Each card shows a miniature screen and its palette. A checkmark identifies the saved choice. Click a card or use the arrow keys and Enter to apply it immediately. **Done** or Esc closes the picker. JAM Plezy saves the choice on this computer, separately from your Plezy presets.
+
+**System Default** is selected on first use. It follows the Windows app mode and accent. The sun (☀) indicates light mode and the moon (☾) indicates dark mode. Click the button to switch modes for this session. Select **System Default** again to resume following Windows immediately. Restarting also clears the temporary mode override.
+
+Each custom theme has a fixed light or dark appearance. The sun/moon button shows that appearance and stays disabled while the theme is selected. Ordinary Windows mode and accent changes leave the theme in place. Windows high contrast takes priority, including in previews, and your chosen theme returns when high contrast ends. Text scaling still applies. The switcher uses full opacity and prompts skip dimming when Windows disables transparency or enables high contrast.
+
+The complete collection loads locally from `App/modern-color-schemes.json` at startup. No separate theme app is needed. Replace that file with a compatible schema version 2 collection and restart to update the cards. If the file or your selected entry is missing or invalid, JAM Plezy uses **System Default**. Fixing the file and restarting restores a previously saved choice unless you have picked another.
+
+Windows controls the folder browser, prompts shown before the editor starts and some window-frame details. Custom title-bar colors depend on Windows 11 support. Tk uses the available Windows color resources and falls back to system colors when the Windows accent API is unavailable.
+
+## Conf Edit
 
 - Start a video in Plezy. In Conf Edit, double-click a preset, or select it and press **Use preset**. You can also press **Enter** with the preset list focused.
 - Use **New preset**, **Duplicate**, or **Delete** to manage the library. Rename a preset and edit its `mpv.conf` text in the right pane. **Save preset** applies changes to the active preset while a video plays. **Use preset** saves the edit and selects that preset. Deleting the selected preset keeps its values under **Current configuration**.

@@ -49,7 +49,8 @@ class Screenshots:
         self.start.pack(side="left", padx=8)
         self.stop = ttk.Button(actions, text="Stop watching", command=self.stop_watching, state="disabled")
         self.stop.pack(side="left")
-        self.status = editor.label(area, "Stopped")
+        self.status = editor.label(area, "")
+        self.set_status("Stopped")
         self.status.pack(anchor="w", pady=10)
         self.log = editor.appearance.make(tk.Text, area, height=8, wrap="word", bg=editor.colors.bg, fg=editor.colors.text, state="disabled")
         self.log.pack(fill="both", expand=True)
@@ -60,7 +61,7 @@ class Screenshots:
             self.folder.set(os.path.normpath(folder))
 
     def set_status(self, message, role="information"):
-        self.appearance.configure(self.status, text=message, fg=getattr(self.appearance.colors, role))
+        self.appearance.configure_status(self.status, message, role)
 
     def save_settings(self):
         host = self.host.get().strip().lower().removesuffix(":")

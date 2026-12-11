@@ -2,6 +2,8 @@
 
 JAM Plezy is a Windows desktop companion for Plezy. It manages MPV presets, remembers subtitle and preset choices per show, and can send screenshots with TailShots. The private development repository belongs to the JramJAM personal account. [GitHub repository](https://github.com/JramJAM/JAM-Plezy) · [Application guide](App/README.md)
 
+Open **🎨 Themes** beside the sun/moon button to choose System Default or any of the 22 bundled themes. The [appearance guide](App/README.md#themes) covers Windows synchronization, accessibility and collection updates.
+
 ## Set up another Windows computer
 
 1. Install Git for Windows and GitHub CLI. Open a new PowerShell window. Sign in with an account that has access to the private repository, then clone it once.

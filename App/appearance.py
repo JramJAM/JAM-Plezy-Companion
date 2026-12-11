@@ -1,4 +1,4 @@
-"""Adapt Tk's client area and DWM frames to the current Windows user session."""
+"""Apply Windows resources or a bundled theme to Tk widgets and DWM frames."""
 import ctypes as c
 from ctypes import wintypes as w
 from dataclasses import dataclass, replace
@@ -7,6 +7,8 @@ import weakref
 import winreg
 import tkinter as tk
 from tkinter import font, ttk
+
+from theme_library import TOKENS, load_themes
 
 
 def setting(path, name, default):
@@ -170,7 +172,33 @@ class Color(str):
 
 
 class Colors:
-    def __init__(self, resources):
+    def __init__(self, resources, theme=None):
+        custom = theme is not None and not resources.high_contrast
+        if custom:
+            values = {role: theme.roles[token] for role, token in TOKENS.items()}
+            values.update(caption=values["text"], row=values["panel"])
+        else:
+            values = self.windows_values(resources)
+        self.overlay_opacity = theme.scrim_opacity if custom and resources.transparent else 0
+        for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
+            values["panel_" + role] = values["caption"] if resources.high_contrast else values[role]
+        for role in ("warn", "error", "success", "information"):
+            if not custom:
+                values[role + "_bg"] = values["bg"]
+            values["panel_" + role + "_bg"] = values[role + "_bg"] if custom else values["panel"]
+        values["alternate_text"] = values["panel_text"]
+        values["slider_hover"] = values["alternate_row"] if custom else values["accent"]
+        values["sidebar_disabled"] = values["disabled"]
+        if custom and contrast(values["disabled"], values["sidebar"]) < 4.5:
+            values["sidebar_disabled"] = values["sidebar_text"]
+        # Some schemes deliberately give adjacent surfaces the same swatch.
+        values["alternate_border"] = (values["strong"] if values["alternate_row"] == values["row"]
+                                      else values["border"])
+        for role, value in values.items():
+            setattr(self, role, Color(role, value))
+
+    @staticmethod
+    def windows_values(resources):
         bg, text = resources.background, resources.foreground
         window, ink, face, caption, highlight, selected, gray, border = resources.system
         if resources.high_contrast:
@@ -196,22 +224,24 @@ class Colors:
                       input_text=values["text"], input_border=values["strong"],
                       hover_text=values["button_text"], pressed_text=values["button_text"],
                       secondary_button=values["panel"], secondary_button_text=values["caption"])
-        for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
-            values["panel_" + role] = caption if resources.high_contrast else values[role]
-        for role, value in values.items():
-            setattr(self, role, Color(role, value))
+        values.update(row=values["bg"], elevated=values["panel"], selected_border=values["focus"],
+                      overlay=values["bg"], detail=values["accent"], placeholder=values["muted"],
+                      link_hover=values["accent"])
+        return values
 
     def row_background(self, index):
-        return self.alternate_row if index % 2 else self.bg
+        return self.alternate_row if index % 2 else self.row
 
 
 class Appearance:
-    def __init__(self, root):
+    def __init__(self, root, choice=None):
         self.root = root
         self.winrt = WinRTColors()
+        self.themes = load_themes()
+        self.theme_id = choice if isinstance(choice, str) and choice in self.themes else None
         self.dark_override = None
-        self.resources = read_resources(self.winrt)
-        self.colors = Colors(self.resources)
+        self.resources, self.theme = self.resolve()
+        self.colors = Colors(self.resources, self.theme)
         self.bindings = weakref.WeakKeyDictionary()
         self.fonts = {}
         root.bind_all("<Map>", self.on_map, add="+")
@@ -220,7 +250,7 @@ class Appearance:
         root = self.root
         style = ttk.Style(root)
         res = self.resources
-        # Keep control metrics identical while applying the Windows palette in either mode.
+        # Clam lets Tk recolor every control without changing its metrics.
         if style.theme_use() != "clam":
             style.theme_use("clam")
         colors = self.colors
@@ -232,22 +262,35 @@ class Appearance:
         style.map(".", foreground=[("disabled", colors.disabled)],
                   background=[("disabled", colors.panel), ("active", colors.panel)],
                   selectbackground=[("!focus", colors.select)], selectforeground=[("!focus", colors.selected)])
-        style.configure("TEntry", bordercolor=colors.input_border)
-        style.map("TEntry", lightcolor=[("focus", colors.focus)], bordercolor=[("focus", colors.focus)])
+        style.configure("TEntry", bordercolor=colors.input_border, foreground=colors.input_text,
+                        fieldbackground=colors.input, insertcolor=colors.input_text)
+        style.map("TEntry", lightcolor=[("focus", colors.focus)], bordercolor=[("focus", colors.focus)],
+                  background=[("readonly", colors.input)])
         style.map("TCombobox", bordercolor=[("focus", colors.focus)], background=[("active", colors.panel)],
                   arrowcolor=[("disabled", colors.disabled)])
         style.configure("TButton", background=colors.secondary_button, foreground=colors.secondary_button_text, bordercolor=colors.strong,
                         lightcolor=colors.panel, darkcolor=colors.panel, padding=(12, 7), font=self.typeface())
-        style.map("TButton", background=[("active", colors.select)], foreground=[("disabled", colors.disabled), ("active", colors.selected)])
-        style.map("TButton", lightcolor=[("pressed", colors.panel)], darkcolor=[("pressed", colors.border)],
-                  bordercolor=[("focus", colors.focus)])
+        style.map("TButton", background=[("disabled", colors.panel), ("pressed", colors.pressed), ("active", colors.select)],
+                  foreground=[("disabled", colors.disabled), ("pressed", colors.pressed_text), ("active", colors.selected)],
+                  lightcolor=[("pressed", colors.pressed_text)], darkcolor=[("pressed", colors.pressed_text)],
+                  bordercolor=[("disabled", colors.border), ("focus", colors.focus)],
+                  focuscolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
         style.configure("Mode.TButton", font=("Segoe UI Symbol", round(16 * res.scale / 100)),
                         padding=(6, 2), anchor="center")
         style.configure("Accent.TButton", background=colors.button, foreground=colors.button_text,
-                        lightcolor=colors.button, darkcolor=colors.button, bordercolor=colors.strong)
+                        focuscolor=colors.button_text, lightcolor=colors.button, darkcolor=colors.button,
+                        bordercolor=colors.strong)
         style.map("Accent.TButton", background=[("disabled", colors.panel), ("pressed", colors.pressed), ("active", colors.hover)],
                   foreground=[("disabled", colors.disabled), ("pressed", colors.pressed_text),
-                              ("active", colors.hover_text), ("!disabled", colors.button_text)])
+                              ("active", colors.hover_text), ("!disabled", colors.button_text)],
+                  focuscolor=[("pressed", colors.pressed_text), ("active", colors.hover_text)],
+                  lightcolor=[("disabled", colors.panel), ("pressed", colors.pressed_text)],
+                  darkcolor=[("disabled", colors.panel), ("pressed", colors.pressed_text)],
+                  font=[("!disabled", "active", self.typeface(underline=True))] if self.theme else [])
+        # The navigation surface can match the primary action exactly.
+        style.map("Navigation.Accent.TButton",
+                  bordercolor=[("!disabled", colors.sidebar_focus)] if self.theme else [])
+        style.configure("Selected.Accent.TButton", bordercolor=colors.selected_border)
         style.configure("App.TCheckbutton", background=colors.bg, foreground=colors.text, font=self.typeface())
         style.map("App.TCheckbutton", background=[("active", colors.bg)])
         style.configure("TCombobox", foreground=colors.input_text, fieldbackground=colors.input, background=colors.panel,
@@ -255,7 +298,8 @@ class Appearance:
         style.map("TCombobox", foreground=[("disabled", colors.disabled), ("readonly", colors.input_text)], fieldbackground=[("readonly", colors.input)],
                   selectbackground=[("readonly", colors.input)], selectforeground=[("readonly", colors.input_text)])
         style.configure("Treeview", rowheight=self.typeface().metrics("linespace") + 6)
-        style.configure("TCheckbutton", indicatorbackground=colors.input, indicatorforeground=colors.text)
+        style.configure("TCheckbutton", indicatorbackground=colors.input, indicatorforeground=colors.input_text,
+                        upperbordercolor=colors.input_border, lowerbordercolor=colors.input_border)
         style.map("TCheckbutton", indicatorbackground=[("selected", colors.select)],
                   indicatorforeground=[("selected", colors.selected)])
         for pattern in ("*TEntry.font", "*TCombobox.font", "*TCombobox*Listbox.font"):
@@ -266,18 +310,22 @@ class Appearance:
         root.option_add("*TCombobox*Listbox.selectForeground", colors.selected)
         for orientation in ("Vertical", "Horizontal"):
             scrollbar = orientation + ".TScrollbar"
-            style.configure(scrollbar, background=colors.border, troughcolor=colors.input, bordercolor=colors.input,
-                            lightcolor=colors.border, darkcolor=colors.border, arrowcolor=colors.muted, arrowsize=10)
-            style.map(scrollbar, background=[("pressed", colors.select), ("active", colors.muted)])
+            style.configure(scrollbar, background=colors.strong, troughcolor=colors.input, bordercolor=colors.input,
+                            lightcolor=colors.strong, darkcolor=colors.strong, arrowcolor=colors.input, arrowsize=10)
+            style.map(scrollbar, background=[("pressed", colors.pressed), ("active", colors.select)],
+                      arrowcolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
 
         style.configure("Sidebar.TCheckbutton", background=colors.sidebar, foreground=colors.sidebar_text,
-                        focuscolor=colors.sidebar_focus, font=self.typeface())
-        style.map("Sidebar.TCheckbutton", background=[("active", colors.sidebar)])
+                        focuscolor=colors.sidebar_focus, font=self.typeface(),
+                        upperbordercolor=colors.sidebar_focus, lowerbordercolor=colors.sidebar_focus)
+        style.map("Sidebar.TCheckbutton", background=[("active", colors.sidebar)],
+                  foreground=[("disabled", colors.sidebar_disabled)])
         style.configure("Deband.TCheckbutton", background=colors.panel, foreground=colors.caption, font=self.typeface())
         style.map("Deband.TCheckbutton", background=[("active", colors.panel)])
-        style.configure("TEntry", foreground=colors.input_text, fieldbackground=colors.input, insertcolor=colors.input_text)
-        style.configure("Treeview", background=colors.input, fieldbackground=colors.input, foreground=colors.text)
-        style.map("Treeview", background=[("selected", colors.select)], foreground=[("selected", colors.selected)])
+        style.configure("Treeview", background=colors.row, fieldbackground=colors.row, foreground=colors.text,
+                        bordercolor=colors.input_border)
+        style.map("Treeview", background=[("selected", colors.select)], foreground=[("selected", colors.selected)],
+                  bordercolor=[("focus", colors.focus)])
         style.configure("Treeview.Heading", foreground=colors.caption, background=colors.panel, font=self.typeface(bold=True))
         style.map("Treeview.Heading", background=[("active", colors.select)], foreground=[("active", colors.selected)])
 
@@ -291,8 +339,10 @@ class Appearance:
             options.setdefault("selectbackground", colors.select)
             options.setdefault("selectforeground", colors.selected)
         if factory is tk.Scale:
-            options.setdefault("troughcolor", colors.border)
-            options.setdefault("activebackground", colors.accent)
+            options.setdefault("troughcolor", colors.strong)
+            options.setdefault("activebackground", colors.slider_hover)
+        if factory is tk.Text:
+            options.setdefault("inactiveselectbackground", colors.select)
         if factory is tk.Entry:
             options.setdefault("disabledforeground", colors.disabled)
             options.setdefault("disabledbackground", colors.panel)
@@ -313,34 +363,47 @@ class Appearance:
         widget.configure(**options)
         self.track(widget, options)
 
+    def configure_status(self, widget, message, role, *, panel=False):
+        token = "panel_" + role if panel else role
+        background = self.colors.panel if panel else self.colors.bg
+        self.configure(widget, text=message, fg=getattr(self.colors, token),
+                       bg=getattr(self.colors, token + "_bg") if message else background)
+
     def close(self):
         self.winrt.close()
 
-    def typeface(self, size=10, bold=False, fixed=False):
-        key = size, bold, fixed
+    def typeface(self, size=10, bold=False, fixed=False, underline=False):
+        key = size, bold, fixed, underline
         if key not in self.fonts:
             self.fonts[key] = font.Font(root=self.root)
             self.update_font(key, self.fonts[key])
         return self.fonts[key]
 
     def update_font(self, key, target):
-        size, bold, fixed = key
+        size, bold, fixed, underline = key
         native = font.nametofont("TkFixedFont" if fixed else "TkMenuFont", root=self.root)
         target.configure(family=native.actual("family"), size=max(1, round(size * self.resources.scale / 100)),
-                         weight="bold" if bold else "normal")
+                         weight="bold" if bold else "normal", underline=underline)
 
-    def refresh(self):
-        resources = read_resources(self.winrt)
+    def resolve(self):
+        resources = self.system_resources = read_resources(self.winrt)
+        theme = self.themes.get(self.theme_id)
+        if theme and not resources.high_contrast:
+            return replace(resources, dark=theme.dark), theme
         if resources.dark == self.dark_override:
             self.dark_override = None
         elif self.dark_override is not None and not resources.high_contrast:
             resources = replace(resources, dark=self.dark_override, background=resources.foreground,
                                 foreground=resources.background)
+        return resources, None
+
+    def refresh(self):
+        resources, theme = self.resolve()
         previous = self.resources
-        if resources == previous:
+        if resources == previous and theme is self.theme:
             return False
-        self.resources = resources
-        self.colors = Colors(resources)
+        self.resources, self.theme = resources, theme
+        self.colors = Colors(resources, theme)
         for widget, roles in list(self.bindings.items()):
             if widget.winfo_exists():
                 widget.configure(**{key: getattr(self.colors, role) for key, role in roles.items()})
@@ -361,10 +424,15 @@ class Appearance:
         if hwnd:
             dark = w.BOOL(self.resources.dark and not self.resources.high_contrast)
             c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), 20, c.byref(dark), c.sizeof(dark))
+            # Windows 11 caption and text colors. Release overrides in Windows modes.
+            for attribute, color in ((35, self.colors.sidebar), (36, self.colors.sidebar_text)):
+                value = w.DWORD(int.from_bytes(bytes(channels(color)), "little") if self.theme else 0xffffffff)
+                c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), attribute, c.byref(value), c.sizeof(value))
 
     def refresh_windows(self, node):
         if isinstance(node, (tk.Tk, tk.Toplevel)):
             self.frame(node)
+            node.event_generate("<<AppearanceChanged>>")
         if isinstance(node, ttk.Combobox):
             popup = str(node) + ".popdown.f.l"
             if node.tk.call("winfo", "exists", popup):

@@ -51,7 +51,7 @@ class WindowsAppearanceTests(unittest.TestCase):
             presets = [{"name": name, "text": "deband=no"} for name in ("Cinema", "Default")]
             prefs.write_text(json.dumps({"mpv_config_presets": json.dumps(presets)}))
             titles = {json.dumps(["server", name]): name for name in ("Alpha", "Beta", "Gamma")}
-            journal.write_text(json.dumps({"theme": "light", "appearance_theme": "concrete-sage",
+            journal.write_text(json.dumps({"theme": "light", "appearance_theme": "unavailable-theme",
                                            "switcher": {"opacity": 65}, "show_titles": titles}))
             original = journal.read_bytes()
             root = tk.Tk()
@@ -143,12 +143,14 @@ class WindowsAppearanceTests(unittest.TestCase):
                 for page in editor.pages:
                     editor.open_page(page)
                     check_toggle_layout()
-                    # Hit-test the mode button even when another app covers the fixture.
+                    # Hit-test both appearance buttons even when another app covers the fixture.
                     hit = ctypes.windll.user32.ChildWindowFromPointEx
                     hit.restype = wintypes.HWND
-                    point = wintypes.POINT(button.winfo_x() + button.winfo_width() // 2,
-                                           button.winfo_y() + button.winfo_height() // 2)
-                    self.assertEqual(hit(wintypes.HWND(button.master.winfo_id()), point, 1), button.winfo_id())
+                    for control in (editor.theme_button, button):
+                        point = wintypes.POINT(control.winfo_x() + control.winfo_width() // 2,
+                                               control.winfo_y() + control.winfo_height() // 2)
+                        self.assertEqual(hit(wintypes.HWND(control.master.winfo_id()), point, 1), control.winfo_id())
+                    self.assertLess(editor.theme_button.winfo_x() + editor.theme_button.winfo_width(), button.winfo_x())
                 library = editor.show_library
                 tree = library.tree
                 self.assertEqual([tree.tag_has("alternate", row) for row in tree.get_children()], [False, True, False])
@@ -189,8 +191,8 @@ class WindowsAppearanceTests(unittest.TestCase):
                 sw.finish_key_recorder(False)
                 sw.set_compact(True)
                 saved = json.loads(journal.read_text())
-                self.assertNotIn("appearance_theme", saved)
-                self.assertNotIn("theme", saved)
+                self.assertEqual(saved["appearance_theme"], "unavailable-theme")
+                self.assertEqual(saved["theme"], "light")
                 self.assertEqual(saved["show_titles"], titles)
                 self.assertEqual(saved["switcher"]["opacity"], 65)
                 root.update()

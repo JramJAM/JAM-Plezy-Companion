@@ -1,0 +1,102 @@
+"""Keep native Windows prompts for System Default and use theme roles for custom prompts."""
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+def _prompt(kind, title, message, parent):
+    app = getattr(parent._root(), "appearance", None)
+    if not app or not app.theme:
+        return getattr(messagebox, kind)(title, message, parent=parent)
+
+    owner = parent.winfo_toplevel()
+    colors = app.colors
+    scrim = app.make(tk.Toplevel, owner, bg=colors.overlay, takefocus=False)
+    scrim.withdraw()
+    scrim.overrideredirect(True)
+    scrim.transient(owner)
+    window = app.make(tk.Toplevel, owner, bg=colors.elevated)
+    window.withdraw()
+    window.title(title)
+    if owner.winfo_viewable():
+        window.transient(owner)
+    window.resizable(False, False)
+
+    body = app.make(tk.Frame, window, bg=colors.elevated)
+    body.pack(fill="x", padx=20, pady=(20, 16))
+    symbol, role = {"showerror": ("!", "error"), "showinfo": ("i", "information")}.get(kind, ("?", "warn"))
+    icon = app.make(tk.Label, body, font=app.typeface(14, bold=True), width=2)
+    app.configure_status(icon, symbol, role)
+    icon.pack(side="left", anchor="n", padx=(0, 12))
+    wrap = min(app.typeface().measure("0") * 54, owner.winfo_screenwidth() * 2 // 3)
+    app.make(tk.Label, body, text=message, wraplength=wrap, justify="left",
+             font=app.typeface(), bg=colors.elevated, fg=colors.caption).pack(side="left")
+
+    actions = app.make(tk.Frame, window, bg=colors.elevated)
+    actions.pack(anchor="e", padx=16, pady=(0, 16))
+    options = [("Yes", True), ("No", False)] if kind.startswith("ask") else [("OK", "ok")]
+    if kind == "askyesnocancel":
+        options.append(("Cancel", None))
+    result = options[-1][1]  # Closing a confirmation never accepts it.
+
+    def finish(value):
+        nonlocal result
+        result = value
+        window.destroy()
+        return "break"
+
+    for index, (label, value) in enumerate(options):
+        button = ttk.Button(actions, text=label, underline=0, command=lambda v=value: finish(v))
+        button.pack(side="left", padx=4)
+        button.bind("<Return>", lambda _, v=value: finish(v))
+        window.bind(f"<Alt-{label[0].lower()}>", lambda _, v=value: finish(v))
+        if index == 0:
+            button.configure(style="Accent.TButton")
+            primary = button
+    window.bind("<Escape>", lambda _: finish(options[-1][1]))
+
+    def update_scrim(event=None):
+        if event and event.widget not in (window, owner):
+            return
+        opacity = app.colors.overlay_opacity
+        if opacity and owner.winfo_viewable():
+            scrim.geometry(f"{owner.winfo_width()}x{owner.winfo_height()}+{owner.winfo_rootx()}+{owner.winfo_rooty()}")
+            scrim.attributes("-alpha", opacity)
+            scrim.deiconify()
+            window.lift(scrim)
+        else:
+            scrim.withdraw()
+
+    window.bind("<<AppearanceChanged>>", update_scrim)
+    owner_binding = owner.bind("<Configure>", update_scrim, add="+")
+    try:
+        update_scrim()
+        # Tk's dialog helpers also handle off-screen placement and nested grabs.
+        window.tk.call("tk::PlaceWindow", window, "widget", owner)
+        window.tk.call("tk::SetFocusGrab", window, primary)
+        window.wait_window()
+    finally:
+        try:
+            owner_exists = owner.winfo_exists()
+        except tk.TclError:  # Closing the whole app also destroys its Tcl commands.
+            owner_exists = False
+        if owner_exists:
+            owner.unbind("<Configure>", owner_binding)
+            scrim.destroy()
+            window.tk.call("tk::RestoreFocusGrab", window, primary)
+    return result
+
+
+def showerror(title, message, *, parent):
+    return _prompt("showerror", title, message, parent)
+
+
+def showinfo(title, message, *, parent):
+    return _prompt("showinfo", title, message, parent)
+
+
+def askyesno(title, message, *, parent):
+    return _prompt("askyesno", title, message, parent)
+
+
+def askyesnocancel(title, message, *, parent):
+    return _prompt("askyesnocancel", title, message, parent)
