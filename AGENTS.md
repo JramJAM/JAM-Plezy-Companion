@@ -24,6 +24,10 @@ $prefs = Join-Path $fixture.FullName 'prefs.json'
 
 The fixture starts with an empty preset library and simulates Plezy being closed. For playback changes, exercise idle, playing, and paused states. Check both switcher layouts and verify that changing one module’s global override preserves the other module’s saved show settings. Test TailShots with **Dry run** and a temporary screenshot folder.
 
+### Temporary test files
+
+Always delete all temporary files and folders you create for testing, including the fixture directory above and any temporary screenshots, logs, or test output. Clean up after testing even if a test fails or is interrupted. Wait for any test processes using those files to exit, then verify cleanup. Preserve pre-existing files and user data. If cleanup fails, report the remaining paths and the reason.
+
 ## Coding conventions
 
 Use four-space indentation, `snake_case` for Python functions and variables, and `PascalCase` for classes. Keep Tk widget updates on the UI thread. Route preference changes through `Store` to preserve atomic writes and conflict handling. Run the Windows appearance tests with `python -B -m unittest discover -s App/tests -v`. Use the system resources in `App/appearance.py` for new controls. There is no configured formatter, linter, or coverage threshold.
