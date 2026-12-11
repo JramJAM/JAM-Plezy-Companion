@@ -2,11 +2,9 @@
 
 Conf Edit is a Windows editor for Plezy’s MPV presets. Launch **JAM Plezy.cmd** to open **Select Module**. Select **Conf Edit** in the left sidebar to access your current configuration and saved Plezy presets. You can return to **Select Module** while Conf Edit continues monitoring playback. It uses Python 3.10 or newer with Tkinter and works with Python installed through `uv`.
 
-Open **Themes** beside the sun/moon button to see the Appearance cards. Select a card to apply its colors immediately to the editor and floating switcher. JAM Plezy remembers the selection between launches. **System Default** follows the Windows app mode and accent. Under System Default, the sun/moon button can switch modes for the current session. Selecting System Default again resumes following Windows.
+JAM Plezy starts in the Windows app mode and follows your Windows accent color. The sun (☀) indicates light mode and the moon (☾) indicates dark mode. Click the button to switch modes for this session. Switch back to the Windows mode or restart JAM Plezy to resume following Windows automatically.
 
-A named theme keeps its own palette when Windows changes mode. The sun (☀) or moon (☾) shows its appearance. Each of the 22 bundled themes has one appearance, so selecting one disables the mode button. Windows text scaling and contrast themes apply across all choices. Turning off a contrast theme restores the selected palette. The switcher uses full opacity when Windows disables transparency or enables high contrast.
-
-The picker displays Modern Color Schemes 2.0.0 in collection order, from **Concrete Sage** to **Apricot Ink**. Its five-color previews use the swatches in `App/ThemeLibrary/modern-color-schemes-2.0.0.json`. If a saved theme has been removed, JAM Plezy opens with **System Default** until you choose another.
+The editor and floating switcher respond to Windows text scaling and contrast settings. High contrast disables the mode button. The switcher uses full opacity when high contrast is on or transparency effects are off.
 
 - Start a video in Plezy. In Conf Edit, double-click a preset, or select it and press **Use preset**. You can also press **Enter** with the preset list focused.
 - Use **New preset**, **Duplicate**, or **Delete** to manage the library. Rename a preset and edit its `mpv.conf` text in the right pane. **Save preset** applies changes to the active preset while a video plays. **Use preset** saves the edit and selects that preset. Deleting the selected preset keeps its values under **Current configuration**.

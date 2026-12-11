@@ -28,7 +28,7 @@ JAM Plezy is a Windows desktop companion for Plezy. It manages MPV presets, reme
 
 4. Open the cloned folder as the project in Codex. Set a private or GitHub-provided no-reply Git email for this checkout if the computer's existing author identity would disclose personal details.
 
-The app runs directly from source with the Python standard library, including Tkinter, SQLite and the Windows APIs. The Python manifest and `uv.lock` record the supported Python range and empty third-party dependency set. The theme library is bundled. Windows PowerShell is required for TailShots. Install Plezy on the same computer for playback integration. **Launch Plezy** expects the default per-user installation under `%LOCALAPPDATA%\Programs\Plezy`. To transfer screenshots, install Tailscale, sign in on that computer, enable Taildrop for the destination and save its hostname in **TailShots**.
+The app runs directly from source with the Python standard library, including Tkinter, SQLite and the Windows APIs. The Python manifest and `uv.lock` record the supported Python range and empty third-party dependency set. Windows PowerShell is required for TailShots. Install Plezy on the same computer for playback integration. **Launch Plezy** expects the default per-user installation under `%LOCALAPPDATA%\Programs\Plezy`. To transfer screenshots, install Tailscale, sign in on that computer, enable Taildrop for the destination and save its hostname in **TailShots**.
 
 ## Developing on either computer
 

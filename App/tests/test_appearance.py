@@ -51,7 +51,8 @@ class WindowsAppearanceTests(unittest.TestCase):
             presets = [{"name": name, "text": "deband=no"} for name in ("Cinema", "Default")]
             prefs.write_text(json.dumps({"mpv_config_presets": json.dumps(presets)}))
             titles = {json.dumps(["server", name]): name for name in ("Alpha", "Beta", "Gamma")}
-            journal.write_text(json.dumps({"theme": "light", "switcher": {"opacity": 65}, "show_titles": titles}))
+            journal.write_text(json.dumps({"theme": "light", "appearance_theme": "concrete-sage",
+                                           "switcher": {"opacity": 65}, "show_titles": titles}))
             original = journal.read_bytes()
             root = tk.Tk()
             errors = []
@@ -68,7 +69,7 @@ class WindowsAppearanceTests(unittest.TestCase):
                 combo = editor.default_picker
                 popup = str(root.tk.call("ttk::combobox::PopdownWindow", combo)) + ".f.l"
                 style = ttk.Style(root)
-                def wait_for_theme(resources):
+                def wait_for_appearance(resources):
                     provider.return_value = resources
                     end = time.monotonic() + 3
                     while editor.appearance.resources != resources and time.monotonic() < end:
@@ -78,7 +79,7 @@ class WindowsAppearanceTests(unittest.TestCase):
                     self.assertFalse(errors, errors)
 
                 def transition(resources):
-                    wait_for_theme(resources)
+                    wait_for_appearance(resources)
                     colors = editor.colors
                     if resources.high_contrast:
                         main, side = resources.system[0], resources.system[2]
@@ -142,21 +143,12 @@ class WindowsAppearanceTests(unittest.TestCase):
                 for page in editor.pages:
                     editor.open_page(page)
                     check_toggle_layout()
-                    layout = visible_bounds(root)
-                    selector = editor.theme_button
-                    selector.place_forget()
-                    root.update_idletasks()
-                    del layout[str(selector)]
-                    self.assertEqual(layout, visible_bounds(root))
-                    selector.place(in_=button, relx=0, rely=.5, x=-6, anchor="e")
-                    root.update_idletasks()
-                    # Hit-test inside the content HWND even when another desktop app covers the fixture.
+                    # Hit-test the mode button even when another app covers the fixture.
                     hit = ctypes.windll.user32.ChildWindowFromPointEx
                     hit.restype = wintypes.HWND
-                    for control in (button, editor.theme_button):
-                        point = wintypes.POINT(control.winfo_x() + control.winfo_width() // 2,
-                                               control.winfo_y() + control.winfo_height() // 2)
-                        self.assertEqual(hit(wintypes.HWND(control.master.winfo_id()), point, 1), control.winfo_id())
+                    point = wintypes.POINT(button.winfo_x() + button.winfo_width() // 2,
+                                           button.winfo_y() + button.winfo_height() // 2)
+                    self.assertEqual(hit(wintypes.HWND(button.master.winfo_id()), point, 1), button.winfo_id())
                 library = editor.show_library
                 tree = library.tree
                 self.assertEqual([tree.tag_has("alternate", row) for row in tree.get_children()], [False, True, False])
@@ -173,6 +165,12 @@ class WindowsAppearanceTests(unittest.TestCase):
                 button.invoke()
                 self.assertEqual(editor.appearance.resources, dark)
                 self.assertIsNone(editor.appearance.dark_override)
+                # Windows can change mode before the fallback timer fires.
+                self.assertTrue(editor.appearance_notifications.hwnd)
+                provider.return_value = light
+                ctypes.windll.user32.SendMessageW(editor.appearance_notifications.hwnd, 0x1a, 0, 0)
+                root.update_idletasks()
+                self.assertEqual(editor.appearance.resources, light)
                 transition(light)
                 transition(recolored)
                 self.assertEqual(editor.colors.button, recolored.accents[0])
@@ -190,10 +188,15 @@ class WindowsAppearanceTests(unittest.TestCase):
                 self.assertAlmostEqual(sw.window.attributes("-alpha"), .65, places=2)
                 sw.finish_key_recorder(False)
                 sw.set_compact(True)
+                saved = json.loads(journal.read_text())
+                self.assertNotIn("appearance_theme", saved)
+                self.assertNotIn("theme", saved)
+                self.assertEqual(saved["show_titles"], titles)
+                self.assertEqual(saved["switcher"]["opacity"], 65)
                 root.update()
                 self.assertTrue(sw.compact.winfo_ismapped())
                 check_toggle_layout()
-                wait_for_theme(light)
+                wait_for_appearance(light)
                 self.assertEqual(sw.compact["bg"], editor.colors.bg)
             finally:
                 editor.show("current")

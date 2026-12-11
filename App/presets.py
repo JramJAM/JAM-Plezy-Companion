@@ -145,6 +145,9 @@ class Store:
     def reload(self):
         self.disk = read_mpv(self.preferences.read_bytes())
         self.local = read_json(self.journal.read_bytes()) if self.journal.exists() else {}
+        # Retire old appearance choices on the next normal save.
+        self.local.pop("appearance_theme", None)
+        self.local.pop("theme", None)
 
     @property
     def pending(self):
@@ -216,9 +219,6 @@ class Store:
 
     def configure_launch(self, option, enabled):
         self._save_local({**self.local, "launch_options": {**self.launch_options, option: enabled}})
-
-    def set_theme(self, choice):
-        self._save_local({**self.local, "appearance_theme": choice})
 
     def favorite_rows(self, presets):
         """Resolve favorite slots to saved presets."""
@@ -310,7 +310,7 @@ class Store:
 
     def discard(self):
         local = copy.deepcopy({key: value for key, value in self.local.items()
-                               if key in ("switcher", "launch_options", "subtitles", "global_subtitles", "screenshots", "show_titles", "theme")})
+                               if key in ("switcher", "launch_options", "subtitles", "global_subtitles", "screenshots", "show_titles")})
         for reference in switcher_references(local.get("switcher", {})):
             reference["name"] = reference.pop("previous_name", reference["name"])
         self._save_local(local)

@@ -11,9 +11,6 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from appearance import Appearance, WindowsAppearanceNotifications
-from theme_library import SYSTEM
-from theme_picker import ThemePicker
-import theme_dialogs as dialogs
 from show_library import ShowLibrary, subtitle_description
 from screenshots import Screenshots
 from live import LivePlayer
@@ -258,7 +255,7 @@ class FloatingSwitcher:
         try:
             self.editor.store.configure_switcher(compact_mode=compact)
         except OSError as error:
-            dialogs.showerror("Could not save switcher mode", str(error), parent=self.window)
+            messagebox.showerror("Could not save switcher mode", str(error), parent=self.window)
             return
         self.show_layout(compact)
 
@@ -285,7 +282,7 @@ class FloatingSwitcher:
             try:
                 self.editor.store.configure_switcher(opacity=opacity)
             except OSError as error:
-                dialogs.showerror("Could not save switcher opacity", str(error), parent=self.window)
+                messagebox.showerror("Could not save switcher opacity", str(error), parent=self.window)
 
     def flush_opacity(self):
         if self.opacity_job is not None:
@@ -446,9 +443,7 @@ class Editor:
         self.row = None
         self.original_name = ""
         self.original_text = ""
-        self.appearance = Appearance(root, store.local.get("appearance_theme", SYSTEM))
-        root.appearance = self.appearance
-        self.theme_picker = None
+        self.appearance = Appearance(root)
         self.appearance_job = None
         self.build()
         self.appearance_notifications = WindowsAppearanceNotifications(root, self.apply_appearance)
@@ -467,7 +462,6 @@ class Editor:
             self.appearance_job = self.root.after(750, self.refresh_appearance)
 
     def apply_appearance(self):
-        old_system = self.appearance.system
         if self.appearance.refresh():
             self.appearance.configure_styles()
             self.appearance.refresh_windows(self.root)
@@ -476,47 +470,13 @@ class Editor:
             self.show_library.update_row_colors()
             if self.switcher:
                 self.switcher.apply_opacity()
-        elif self.appearance.system == old_system:
-            return False
-        if self.theme_picker and self.theme_picker.window.winfo_exists():
-            self.theme_picker.refresh()
-        return True
-
-    def open_themes(self):
-        if self.theme_picker and self.theme_picker.window.winfo_exists():
-            self.theme_picker.window.lift()
-        else:
-            self.theme_picker = ThemePicker(self)
-
-    def choose_theme(self, choice):
-        app = self.appearance
-        try:
-            if choice != self.store.local.get("appearance_theme", SYSTEM):
-                self.store.set_theme(choice)
-        except OSError as error:
-            dialogs.showerror("Could not save appearance", str(error), parent=self.root)
-            return
-        app.choice = choice
-        app.dark_override = None
-        changed = self.apply_appearance()
-        if not changed and self.theme_picker and self.theme_picker.window.winfo_exists():
-            self.theme_picker.refresh()
 
     def update_mode_button(self):
         resources = self.appearance.resources
         self.mode_button.configure(text="☾" if resources.dark else "☀")
-        palette = self.appearance.palette
-        fixed = palette and len(self.appearance.library.families[palette["familyId"]]) == 1
-        self.mode_button.state(["disabled" if resources.high_contrast or fixed else "!disabled"])
+        self.mode_button.state(["disabled" if resources.high_contrast else "!disabled"])
 
     def toggle_mode(self):
-        app = self.appearance
-        if app.palette:
-            other = "light" if app.resources.dark else "dark"
-            variant = app.library.families[app.palette["familyId"]].get(other)
-            if variant:
-                self.choose_theme(variant)
-            return
         self.appearance.dark_override = not self.appearance.resources.dark
         self.apply_appearance()
 
@@ -549,8 +509,6 @@ class Editor:
         self.build_footer(content)
         self.mode_button = ttk.Button(content, style="Mode.TButton", width=2, command=self.toggle_mode)
         self.mode_button.place(relx=1, x=-12, y=12, anchor="ne")
-        self.theme_button = ttk.Button(content, text="Themes", command=self.open_themes)
-        self.theme_button.place(in_=self.mode_button, relx=0, rely=.5, x=-6, anchor="e")
         self.update_mode_button()
         launch_panel = self.appearance.make(tk.Frame, sidebar, bg=self.colors.sidebar)
         launch_panel.pack(side="bottom", fill="x", padx=10, pady=12)
@@ -568,7 +526,7 @@ class Editor:
                    ("Subtitles", "Set dialogue position and size for each show."),
                    ("TailShots", "Send new Plezy screenshots to a Tailscale device."))
         for index, (name, description) in enumerate(modules):
-            background = self.colors.module_alternate if index % 2 else self.colors.module_row
+            background = self.colors.row_background(index)
             card = self.appearance.make(tk.Frame, menu, bg=background, highlightbackground=self.colors.border, highlightthickness=1)
             card.pack(fill="x", padx=25, pady=(0, 8))
             ttk.Button(card, text=f"Open {name}", command=lambda name=name: self.open_page(name)).pack(
@@ -765,7 +723,7 @@ class Editor:
             self.store.configure_switcher(preset_override=self.preset_override.get())
         except OSError as error:
             self.preset_override.set(self.store.preset_override)
-            dialogs.showerror("Could not save preset override", str(error), parent=self.root)
+            messagebox.showerror("Could not save preset override", str(error), parent=self.root)
             return
         self.pending_show_choice = None
         # Reevaluate the current show on the next fresh playback observation.
@@ -782,7 +740,7 @@ class Editor:
         try:
             self.store.configure_global_subtitles(self.global_override.get(), settings)
         except OSError as error:
-            dialogs.showerror("Could not save global override", str(error), parent=self.root)
+            messagebox.showerror("Could not save global override", str(error), parent=self.root)
         self.refresh_subtitles()
         self.poll_live()
 
@@ -797,7 +755,7 @@ class Editor:
             else:
                 self.store.save_subtitles(self.playing_show[0], None if reset else self.subtitle_controls())
         except OSError as error:
-            dialogs.showerror("Could not save subtitles", str(error), parent=self.root)
+            messagebox.showerror("Could not save subtitles", str(error), parent=self.root)
             return
         self.poll_live()
         self.refresh_subtitles()
@@ -899,7 +857,7 @@ class Editor:
             self.poll_live()
         except OSError as error:
             self.draw_list()
-            dialogs.showerror("Could not save default preset", str(error), parent=self.root)
+            messagebox.showerror("Could not save default preset", str(error), parent=self.root)
 
     def open_switcher(self):
         if self.switcher is None:
@@ -942,14 +900,14 @@ class Editor:
             self.draw_list()
             self.update_status()
         except OSError as error:
-            dialogs.showerror("Could not save favorite", str(error), parent=self.root)
+            messagebox.showerror("Could not save favorite", str(error), parent=self.root)
 
     def set_shortcuts(self, enabled):
         try:
             self.store.configure_switcher(shortcuts=enabled)
             self.sync_shortcuts()
         except OSError as error:
-            dialogs.showerror("Could not save shortcut preference", str(error), parent=self.switcher.window)
+            messagebox.showerror("Could not save shortcut preference", str(error), parent=self.switcher.window)
         self.update_status()
 
     def set_comparison_preset(self, side, row):
@@ -959,14 +917,14 @@ class Editor:
             self.comparison_rows = self.store.comparison_rows(presets)
             self.sync_shortcuts()
         except OSError as error:
-            dialogs.showerror("Could not save comparison preset", str(error), parent=self.switcher.window)
+            messagebox.showerror("Could not save comparison preset", str(error), parent=self.switcher.window)
         self.update_status()
 
     def set_comparison_key(self, key):
         try:
             self.store.configure_switcher(comparison_key=key.saved() if key else None)
         except OSError as error:
-            dialogs.showerror("Could not save comparison key", str(error), parent=self.switcher.window)
+            messagebox.showerror("Could not save comparison key", str(error), parent=self.switcher.window)
         self.sync_shortcuts()
         self.update_status()
 
@@ -1136,7 +1094,7 @@ class Editor:
     def leave_draft(self):
         if not self.dirty():
             return True
-        answer = dialogs.askyesnocancel("Unsaved edits", "Save the edits to this configuration?", parent=self.root)
+        answer = messagebox.askyesnocancel("Unsaved edits", "Save the edits to this configuration?", parent=self.root)
         if answer is True:
             return self.save() is True
         return answer is False
@@ -1256,7 +1214,7 @@ class Editor:
             self.update_status()
             return True
         except (OSError, ValueError) as error:
-            dialogs.showerror("Could not save", str(error), parent=self.root)
+            messagebox.showerror("Could not save", str(error), parent=self.root)
             return False
 
     def delete(self):
@@ -1267,7 +1225,7 @@ class Editor:
         message = f"Delete “{name}”?"
         if active:
             message += "\n\nIts settings will stay selected as the current configuration."
-        if not dialogs.askyesno("Delete preset", message, parent=self.root):
+        if not messagebox.askyesno("Delete preset", message, parent=self.root):
             return
         after = copy.deepcopy(self.document)
         del after["presets"][self.row]
@@ -1276,7 +1234,7 @@ class Editor:
             self.show(self.active_index())
             self.update_status()
         except (OSError, ValueError) as error:
-            dialogs.showerror("Could not delete", str(error), parent=self.root)
+            messagebox.showerror("Could not delete", str(error), parent=self.root)
 
     def toggle_live(self):
         after = copy.deepcopy(self.document)
@@ -1288,12 +1246,12 @@ class Editor:
             self.poll_live()
             self.update_status()
         except (OSError, ValueError) as error:
-            dialogs.showerror("Could not change Live playback", str(error), parent=self.root)
+            messagebox.showerror("Could not change Live playback", str(error), parent=self.root)
 
     def reload(self):
         if not self.leave_draft():
             return
-        if self.store.pending and not dialogs.askyesno(
+        if self.store.pending and not messagebox.askyesno(
             "Discard queued changes", "Discard the changes queued by this editor and reload Plezy’s saved settings?",
             parent=self.root,
         ):
@@ -1309,7 +1267,7 @@ class Editor:
             self.poll_live()
             self.update_status()
         except (OSError, ValueError) as error:
-            dialogs.showerror("Could not reload", str(error), parent=self.root)
+            messagebox.showerror("Could not reload", str(error), parent=self.root)
 
     def save_launch_option(self, option):
         value = self.launch_vars[option]
@@ -1317,7 +1275,7 @@ class Editor:
             self.store.configure_launch(option, value.get())
         except OSError as error:
             value.set(self.store.launch_options.get(option, False))
-            dialogs.showerror("Could not save launch option", str(error), parent=self.root)
+            messagebox.showerror("Could not save launch option", str(error), parent=self.root)
 
     def startup(self):
         if self.store.launch_options.get("auto_launch"):
@@ -1342,7 +1300,7 @@ class Editor:
             if not self.executable.is_file():
                 raise OSError("Plezy.exe could not be found in its default installation folder.")
             if self.pids:
-                if dialogs.askyesno("Restart Plezy", "Restart Plezy now? Any current playback will close.",
+                if messagebox.askyesno("Restart Plezy", "Restart Plezy now? Any current playback will close.",
                                        parent=parent):
                     request_close(self.pids)
                     self.restart_deadline = time.monotonic() + 12
@@ -1353,7 +1311,7 @@ class Editor:
             self.pids = {launch(self.executable)}
         except OSError as error:
             action = "restart" if self.pids else "launch"
-            dialogs.showerror(f"Could not {action} Plezy", str(error), parent=parent)
+            messagebox.showerror(f"Could not {action} Plezy", str(error), parent=parent)
         finally:
             self.update_status()
 

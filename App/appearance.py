@@ -7,7 +7,6 @@ import weakref
 import winreg
 import tkinter as tk
 from tkinter import font, ttk
-from theme_library import SYSTEM, ThemeLibrary
 
 
 def setting(path, name, default):
@@ -40,16 +39,6 @@ def luminance(color):
 def contrast(a, b):
     lo, hi = sorted((luminance(a), luminance(b)))
     return (hi + .05) / (lo + .05)
-
-
-def module_alternate_surface(surface, alternate, text):
-    # Keep the supplied swatch when it already distinguishes adjacent cards.
-    candidate = alternate
-    for percent in range(1, 101):
-        if contrast(surface, candidate) >= 1.25:
-            break
-        candidate = blend(alternate, text, percent / 100)
-    return candidate
 
 
 class WinRTColors:
@@ -181,7 +170,7 @@ class Color(str):
 
 
 class Colors:
-    def __init__(self, resources, palette=None):
+    def __init__(self, resources):
         bg, text = resources.background, resources.foreground
         window, ink, face, caption, highlight, selected, gray, border = resources.system
         if resources.high_contrast:
@@ -201,21 +190,12 @@ class Colors:
                           muted=blend(bg, text, .76), accent=accent, select=button, selected=button_text,
                           button=button, button_text=button_text, border=blend(bg, text, .45),
                           warn=text, disabled=blend(bg, text, .58), hover=button, caption=text)
-        values.update(focus=values["accent"], strong=values["border"], elevated=values["panel"],
-                      pressed=values["button"], success=values["accent"], error=values["warn"],
-                      information=values["accent"], secondary=values["muted"], detail=values["accent"])
+        values.update(focus=values["accent"], strong=values["border"], pressed=values["button"],
+                      success=values["accent"], error=values["warn"], information=values["accent"])
         values.update(sidebar_text=values["caption"], sidebar_focus=values["focus"],
-                      selected_border=values["focus"], input_text=values["text"], input_border=values["strong"],
+                      input_text=values["text"], input_border=values["strong"],
                       hover_text=values["button_text"], pressed_text=values["button_text"],
-                      secondary_button=values["panel"], secondary_button_text=values["caption"], overlay=values["bg"])
-        self.overlay_opacity = 0
-        values.update(module_row=values["bg"], module_alternate=values["alternate_row"])
-        if palette and not resources.high_contrast:
-            values.update(palette["colors"])
-            values["module_row"] = values["panel"]
-            values["module_alternate"] = module_alternate_surface(values["panel"], values["alternate_row"], values["text"])
-            if resources.transparent:
-                self.overlay_opacity = palette["treatments"]["scrimOpacity"]
+                      secondary_button=values["panel"], secondary_button_text=values["caption"])
         for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
             values["panel_" + role] = caption if resources.high_contrast else values[role]
         for role, value in values.items():
@@ -226,15 +206,12 @@ class Colors:
 
 
 class Appearance:
-    def __init__(self, root, choice=SYSTEM):
+    def __init__(self, root):
         self.root = root
         self.winrt = WinRTColors()
-        self.library = ThemeLibrary()
-        self.system = read_resources(self.winrt)
-        self.choice = choice if self.library.resolve(choice, self.system.dark) else SYSTEM
         self.dark_override = None
-        self.resources, self.palette = self.resolve(self.system)
-        self.colors = Colors(self.resources, self.palette)
+        self.resources = read_resources(self.winrt)
+        self.colors = Colors(self.resources)
         self.bindings = weakref.WeakKeyDictionary()
         self.fonts = {}
         root.bind_all("<Map>", self.on_map, add="+")
@@ -326,7 +303,7 @@ class Appearance:
     def track(self, widget, options):
         roles = {key: value.role for key, value in options.items() if isinstance(value, Color)}
         surface = roles.get("bg") or self.bindings.get(widget, {}).get("bg")
-        if surface in ("panel", "alternate_row", "module_alternate") and roles.get("fg") in ("text", "muted", "accent", "warn", "error", "success", "information"):
+        if surface in ("panel", "alternate_row") and roles.get("fg") in ("text", "muted", "accent", "warn", "error", "success", "information"):
             roles["fg"] = "panel_" + roles["fg"]
             widget.configure(fg=getattr(self.colors, roles["fg"]))
         if roles:
@@ -352,27 +329,18 @@ class Appearance:
         target.configure(family=native.actual("family"), size=max(1, round(size * self.resources.scale / 100)),
                          weight="bold" if bold else "normal")
 
-    def resolve(self, resources):
-        palette = self.library.resolve(self.choice, resources.dark)
-        if palette and not resources.high_contrast:
-            return replace(resources, dark=palette["appearance"] == "dark"), palette
+    def refresh(self):
+        resources = read_resources(self.winrt)
         if resources.dark == self.dark_override:
             self.dark_override = None
         elif self.dark_override is not None and not resources.high_contrast:
             resources = replace(resources, dark=self.dark_override, background=resources.foreground,
                                 foreground=resources.background)
-        return resources, None
-
-    def refresh(self):
-        self.system = read_resources(self.winrt)
-        resources, palette = self.resolve(self.system)
         previous = self.resources
-        self.resources = resources
-        if palette is self.palette and (resources == previous or
-                (palette and (resources.scale, resources.transparent) == (previous.scale, previous.transparent))):
+        if resources == previous:
             return False
-        self.palette = palette
-        self.colors = Colors(resources, palette)
+        self.resources = resources
+        self.colors = Colors(resources)
         for widget, roles in list(self.bindings.items()):
             if widget.winfo_exists():
                 widget.configure(**{key: getattr(self.colors, role) for key, role in roles.items()})
@@ -393,15 +361,10 @@ class Appearance:
         if hwnd:
             dark = w.BOOL(self.resources.dark and not self.resources.high_contrast)
             c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), 20, c.byref(dark), c.sizeof(dark))
-            # Windows 11 caption and caption text. DEFAULT releases an earlier override.
-            for attribute, color in ((35, self.colors.sidebar), (36, self.colors.sidebar_text)):
-                value = w.DWORD(int.from_bytes(bytes(channels(color)), "little") if self.palette else 0xffffffff)
-                c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), attribute, c.byref(value), c.sizeof(value))
 
     def refresh_windows(self, node):
         if isinstance(node, (tk.Tk, tk.Toplevel)):
             self.frame(node)
-            node.event_generate("<<AppearanceChanged>>")
         if isinstance(node, ttk.Combobox):
             popup = str(node) + ".popdown.f.l"
             if node.tk.call("winfo", "exists", popup):

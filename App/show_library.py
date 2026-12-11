@@ -3,9 +3,7 @@ from collections import Counter
 import json
 import sqlite3
 import tkinter as tk
-from tkinter import ttk
-
-import theme_dialogs as dialogs
+from tkinter import messagebox, ttk
 
 from shows import cached_show_titles
 
@@ -156,7 +154,7 @@ class ShowLibrary:
                 settings = {"position": list(POSITIONS)[self.position.current()], "size": int(self.size.get())}
                 self.store.save_subtitles(key, None if clear else settings)
         except OSError as error:
-            dialogs.showerror("Could not save show settings", str(error), parent=self.page)
+            messagebox.showerror("Could not save show settings", str(error), parent=self.page)
             return
         self.refresh()
         self.editor.poll_live()
