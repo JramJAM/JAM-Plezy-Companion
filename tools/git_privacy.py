@@ -1,4 +1,4 @@
-"""Local Git safeguards for JAM Plezy. Run with --install in a trusted checkout."""
+"""Local Git safeguards for JAM Plezy Companion. Run with --install in a trusted checkout."""
 
 from collections import Counter
 from functools import lru_cache

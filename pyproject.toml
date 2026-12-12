@@ -1,5 +1,5 @@
 [project]
-name = "jam-plezy"
+name = "jam-plezy-companion"
 version = "0.0.0"
 requires-python = ">=3.10"
 dependencies = []

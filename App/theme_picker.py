@@ -44,7 +44,7 @@ class ThemePicker:
         self.app = app = editor.appearance
         self.window = window = app.make(tk.Toplevel, editor.root, bg=editor.colors.bg)
         window.withdraw()
-        window.title("Themes · JAM Plezy")
+        window.title(f"Themes · {editor.root.title()}")
         window.transient(editor.root)
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.bind("<Escape>", lambda _: self.close())

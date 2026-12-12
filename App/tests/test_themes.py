@@ -119,6 +119,8 @@ class ThemeTests(unittest.TestCase):
             editor.theme_button.invoke()
             picker = editor.theme_picker
             root.update()
+            self.assertEqual(root.title(), "JAM Plezy Companion")
+            self.assertEqual(picker.window.title(), "Themes · JAM Plezy Companion")
             self.assertEqual(list(picker.cards), [None, *editor.appearance.themes])
             self.assertTrue(picker.cards[None]["text"].startswith("✓"))
             sw.open_key_recorder()

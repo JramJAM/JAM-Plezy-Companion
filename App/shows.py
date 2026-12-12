@@ -82,7 +82,7 @@ def resolve_show(database, locator):
 
 
 def cached_show_titles(database, missing):
-    """Recover names for associations written before JAM Plezy stored titles."""
+    """Recover names for older associations saved without show titles."""
     found = {}
     if not missing or not database.is_file():
         return found

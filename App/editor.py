@@ -1,4 +1,4 @@
-"""Conf Edit, a live Plezy preset editor for Windows."""
+"""JAM Plezy Companion for Windows."""
 
 from concurrent.futures import ThreadPoolExecutor
 import copy
@@ -27,7 +27,7 @@ from windows import (
     KeyboardShortcut, PresetHotkeys, close_handle, get_key_state, launch, plezy_pids, request_close, single_instance,
 )
 
-
+APP_NAME = "JAM Plezy Companion"
 
 DEBAND_FIELDS = {
     "deband-iterations": ("Iterations", 0, 16),
@@ -40,9 +40,9 @@ WHOLE_NUMBER = r"[+-]?[0-9]+"
 DECIMAL_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
 COMPARISON_HOTKEY = FAVORITE_COUNT + 1
 LAUNCH_OPTIONS = {
-    "auto_launch": "Launch Plezy when JAM Plezy opens",
+    "auto_launch": f"Launch Plezy when {APP_NAME} opens",
     "open_switcher": "Open floating switcher when Plezy opens",
-    "minimize_editor": "Minimize JAM Plezy when Plezy opens",
+    "minimize_editor": f"Minimize {APP_NAME} when Plezy opens",
     "start_tailshots": "Start TailShots watching when Plezy opens",
 }
 
@@ -515,7 +515,7 @@ class Editor:
 
     def build(self):
         root = self.root
-        root.title("JAM Plezy")
+        root.title(APP_NAME)
         root.geometry("1200x690")
         root.minsize(1020, 600)
         self.appearance.configure(root, bg=self.colors.bg)
@@ -1544,7 +1544,7 @@ def main():
     root.withdraw()
     instance = single_instance()
     if not instance:
-        messagebox.showinfo("JAM Plezy", "JAM Plezy is already open.", parent=root)
+        messagebox.showinfo(APP_NAME, f"{APP_NAME} is already open.", parent=root)
         root.destroy()
         return
     try:
@@ -1562,7 +1562,7 @@ def main():
         root.deiconify()
         root.mainloop()
     except (OSError, ValueError) as error:
-        messagebox.showerror("JAM Plezy", str(error), parent=root)
+        messagebox.showerror(APP_NAME, str(error), parent=root)
         root.destroy()
     finally:
         close_handle(instance)
