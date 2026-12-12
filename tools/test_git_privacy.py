@@ -1,4 +1,4 @@
-"""Exercise the Git safeguards with synthetic settings and a local-only remote."""
+"""Exercise public main synchronization and privacy hooks with synthetic settings and local remotes."""
 
 import json
 import os
@@ -7,12 +7,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sync_main
 
 
 GUARD = Path(__file__).resolve().with_name("git_privacy.py")
 
 
-class GitPrivacyTests(unittest.TestCase):
+class GitFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -62,6 +66,8 @@ class GitPrivacyTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, output)
         return result.stdout.strip()
 
+
+class GitPrivacyTests(GitFixture):
     def test_ignored_exports_and_renamed_settings(self):
         ignored = ["shared_preferences.json", "App/changes.json.bak", "previous-mpv-settings.json",
                    "copy/renamed.json", "mpv.conf", "App/modern-color-schemes.json.old"]
@@ -99,6 +105,107 @@ class GitPrivacyTests(unittest.TestCase):
         self.git("commit", "--no-verify", "-am", "Remove detail")
         self.git("push", "origin", "main", blocked=True)
         self.assertEqual(self.git("ls-remote", "origin"), baseline)
+
+
+class MainSyncTests(GitFixture):
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.repo)
+        self.root = self.git("rev-parse", "HEAD")
+        Path("tools").mkdir()
+        Path("tools/git_privacy.py").write_bytes(GUARD.read_bytes())
+        self.git("add", "tools/git_privacy.py")
+        self.git("commit", "-m", "Include reviewed guard")
+        self.git("push", "-u", "origin", "main")
+        self.start = self.git("rev-parse", "HEAD")
+        self.remote = self.git("remote", "get-url", "origin")
+        self.metadata = dict(node_id=sync_main.REPO_ID, full_name=sync_main.REPO, visibility="public",
+                             default_branch="main", archived=False)
+        run = sync_main.run
+
+        def local_only(*args):
+            if args[0] == "gh":
+                self.assertEqual(args, ("gh", "api", f"repos/{sync_main.REPO}"))
+                return json.dumps(self.metadata)
+            return run(*args)
+
+        for context in (patch.dict(os.environ, self.env, clear=True),
+                        patch.multiple(sync_main, PUBLIC_ROOT=self.root, URLS={self.remote}, run=local_only)):
+            context.start()
+            self.addCleanup(context.stop)
+
+    def advance_remote(self):
+        other = self.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Remote change")
+        self.git("push", "origin", f"{other}:refs/heads/main")
+        return other
+
+    def test_only_reviewed_main_is_published(self):
+        self.git("commit", "--allow-empty", "-m", "Reviewed update")
+        self.git("tag", "-a", "local-only", "-m", "Local tag")
+        self.git("config", "push.followTags", "true")
+        current = self.git("rev-parse", "HEAD")
+        sync_main.sync()
+        with self.assertRaisesRegex(SystemExit, "reviewed commit"):
+            sync_main.sync(self.start)
+        self.assertEqual(self.git("rev-parse", "origin/main"), self.start)
+        sync_main.sync(current)
+        self.assertEqual(self.git("ls-remote", "--refs", "origin"), f"{current}\trefs/heads/main")
+
+    def test_fast_forward_preserves_edits_and_stops_on_divergence(self):
+        other = self.advance_remote()
+        notes = Path("notes.md")
+        notes.write_text("Work in progress")
+        with self.assertRaisesRegex(SystemExit, "Local changes"):
+            sync_main.sync()
+        self.assertEqual(notes.read_text(), "Work in progress")
+        self.assertEqual(self.git("rev-parse", "HEAD"), self.start)
+        notes.unlink()
+        sync_main.sync()
+        self.assertEqual(self.git("rev-parse", "HEAD"), other)
+        remote = self.advance_remote()
+        self.git("commit", "--allow-empty", "-m", "Local change")
+        local = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(SystemExit, "diverged"):
+            sync_main.sync(local)
+        self.assertEqual(self.git("rev-parse", "HEAD"), local)
+        self.assertEqual(self.git("rev-parse", "origin/main"), remote)
+
+    def test_wrong_destination_branch_and_unrelated_history(self):
+        self.metadata["visibility"] = "private"
+        with self.assertRaisesRegex(SystemExit, "public"):
+            sync_main.sync()
+        self.metadata["visibility"] = "public"
+        self.git("remote", "set-url", "--push", "origin", "other")
+        with self.assertRaisesRegex(SystemExit, "origin URL"):
+            sync_main.sync()
+        self.git("remote", "set-url", "--push", "origin", self.remote)
+        self.git("switch", "-c", "local-only")
+        with self.assertRaisesRegex(SystemExit, "requires main"):
+            sync_main.sync()
+        self.git("switch", "main")
+        unrelated = self.git("commit-tree", "HEAD^{tree}", "-m", "Unrelated root")
+        self.git("merge", "--allow-unrelated-histories", "-m", "Local merge", unrelated)
+        with self.assertRaisesRegex(SystemExit, "public history"):
+            sync_main.sync(self.git("rev-parse", "HEAD"))
+
+    def test_unsafe_intermediate_commit_and_missing_hook(self):
+        notes = Path("notes.md")
+        notes.write_text(self.device)
+        self.git("add", "notes.md")
+        self.git("commit", "--no-verify", "-m", "Add notes")
+        self.git("rm", "notes.md")
+        self.git("commit", "-m", "Remove notes")
+        current = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(SystemExit, "during push"):
+            sync_main.sync(current)
+        self.git("config", "hook.jam-privacy-pre-push.enabled", "false")
+        with self.assertRaisesRegex(SystemExit, "Missing privacy hook for pre-push"):
+            sync_main.sync(current)
+        self.git("config", "--unset", "hook.jam-privacy-pre-push.event")
+        with self.assertRaisesRegex(SystemExit, "Missing privacy hook"):
+            sync_main.sync(current)
+        self.assertEqual(self.git("ls-remote", "--refs", "origin"), f"{self.start}\trefs/heads/main")
 
 
 if __name__ == "__main__":
