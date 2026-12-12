@@ -6,6 +6,8 @@ JAM Plezy Companion lets you switch picture settings while watching a video in [
 
 You can also adjust subtitles for each series, keep favorites in a floating window and send new screenshots to another device with **TailShots**.
 
+Install Plezy separately from JAM Plezy Companion. The source code for the Plezy player is available on GitHub at [edde746/plezy](https://github.com/edde746/plezy).
+
 [Installation](#installation) · [Getting Started](#getting-started) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [Full feature guide](App/README.md)
 
 ## System Requirements
