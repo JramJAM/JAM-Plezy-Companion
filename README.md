@@ -20,7 +20,7 @@ Install Plezy separately from JAM Plezy Companion. The source code for the Plezy
 
 1. Open Plezy once to create your settings, then close it.
 2. If you need Python, choose a Windows installer from [Python.org](https://www.python.org/downloads/windows/). Keep Tcl/Tk enabled and choose the option to add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell instead.
-3. On the [JAM Plezy Companion repository page](https://github.com/JramJAM/JAM-Plezy-Companion), select **Code → Download ZIP**.
+3. Open the [latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, download the file ending in **-Windows.zip**.
 4. Right-click the ZIP file and choose **Extract All**. Keep **JAM Plezy Companion.cmd** and the **App** folder together.
 
 ## Getting Started
