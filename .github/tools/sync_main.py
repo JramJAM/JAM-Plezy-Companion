@@ -46,7 +46,7 @@ def check_public_repo():
 
 def check_hooks():
     installed = Path(git("rev-parse", "--git-common-dir")) / "jam-git-privacy.py"
-    if not installed.is_file() or installed.read_bytes() != Path("tools/git_privacy.py").read_bytes():
+    if not installed.is_file() or installed.read_bytes() != Path(".github/tools/git_privacy.py").read_bytes():
         raise SystemExit("Review and install the current privacy hooks before publishing.")
     for event in ("pre-commit", "commit-msg", "pre-push"):
         hooks = subprocess.run(["git", "hook", "list", event], capture_output=True)

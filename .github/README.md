@@ -8,7 +8,7 @@ You can also adjust subtitles for each series, keep favorites in a floating wind
 
 Install Plezy separately from JAM Plezy Companion. The source code for the Plezy player is available on GitHub at [edde746/plezy](https://github.com/edde746/plezy).
 
-[Installation](#installation) · [Getting Started](#getting-started) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [Full feature guide](App/README.md)
+[Installation](#installation) · [Getting Started](#getting-started) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [Full feature guide](../App/README.md)
 
 ## System Requirements
 
@@ -50,9 +50,9 @@ If you see only **Current configuration**, try this comparison.
 
 1. Play an episode and wait for the series name in the bottom bar.
 2. In **Conf Edit**, leave **Global Override** off and double-click a preset. Companion remembers your last choice for that series.
-3. In **[Subtitles](App/README.md#subtitles)**, leave **Global Override** off, choose a position and size, then click **Apply to this show**.
+3. In **[Subtitles](../App/README.md#subtitles)**, leave **Global Override** off, choose a position and size, then click **Apply to this show**.
 
-In **Conf Edit**, choose a **Default Preset** for videos without a saved choice. In **[Per-Show Settings](App/README.md#per-show-settings)**, you can change or clear the preset and subtitles separately.
+In **Conf Edit**, choose a **Default Preset** for videos without a saved choice. In **[Per-Show Settings](../App/README.md#per-show-settings)**, you can change or clear the preset and subtitles separately.
 
 The two **Global Override** controls work independently. You can use one subtitle size across all videos while keeping each series’ picture settings. Turn the override off to resume your saved choices.
 
@@ -60,14 +60,14 @@ The two **Global Override** controls work independently. You can use one subtitl
 
 | Task | What to do |
 | --- | --- |
-| Edit a preset | Click it once in **[Conf Edit](App/README.md#conf-edit)**. **Save preset** updates it, including during playback if it’s active. **Use preset** saves and switches to it. |
-| Keep favorites handy | Select a preset, click **Add favorite** and open **[Floating switcher](App/README.md#floating-preset-switcher)**. You can pin up to six. |
-| Compare two presets | In the full switcher, choose two presets under **[A/B Toggle](App/README.md#ab-toggle)**. Click **Switch to A** or **Switch to B**. |
+| Edit a preset | Click it once in **[Conf Edit](../App/README.md#conf-edit)**. **Save preset** updates it, including during playback if it’s active. **Use preset** saves and switches to it. |
+| Keep favorites handy | Select a preset, click **Add favorite** and open **[Floating switcher](../App/README.md#floating-preset-switcher)**. You can pin up to six. |
+| Compare two presets | In the full switcher, choose two presets under **[A/B Toggle](../App/README.md#ab-toggle)**. Click **Switch to A** or **Switch to B**. |
 | Switch with the keyboard | Enable **Global shortcuts** in the switcher. Use **Ctrl+Shift+F1** through **Ctrl+Shift+F6** while a video is playing or paused. |
 
 ### Send screenshots with TailShots
 
-1. Open **[TailShots](App/README.md#tailshots)** and enter the receiving device’s Tailscale name. Leave the folder blank to watch Plezy’s screenshot folder or choose one with **Browse…**.
+1. Open **[TailShots](../App/README.md#tailshots)** and enter the receiving device’s Tailscale name. Leave the folder blank to watch Plezy’s screenshot folder or choose one with **Browse…**.
 2. Select **Dry run**, click **Start watching** and take a new screenshot in Plezy. Look for **Would send** in the log. Existing files are skipped.
 3. Click **Stop watching**, clear **Dry run** and click **Start watching** again. Take a new screenshot to send it.
 
@@ -75,7 +75,7 @@ Leave **Delete after sending** off to keep local copies. If enabled, it removes 
 
 ### Change the appearance
 
-Open **[Themes](App/README.md#themes)** in the upper right. **System Default** follows Windows and lets you switch modes for the current session with the sun or moon button. You can also choose from 22 built-in themes.
+Open **[Themes](../App/README.md#themes)** in the upper right. **System Default** follows Windows and lets you switch modes for the current session with the sun or moon button. You can also choose from 22 built-in themes.
 
 ### Where your settings are saved
 
@@ -97,4 +97,4 @@ Your presets and TailShots destination stay in your Windows profile. Set them up
 | **Preset partially applied** | Check the listed settings. Try reopening the video to apply options that can’t change during playback. |
 | A series isn’t remembered | Check that its name appears in the bottom bar and the relevant **Global Override** is off. |
 
-See the [detailed troubleshooting guide](App/README.md#troubleshooting) for conflicting edits, screenshot filenames and transfer retries.
+See the [detailed troubleshooting guide](../App/README.md#troubleshooting) for conflicting edits, screenshot filenames and transfer retries.

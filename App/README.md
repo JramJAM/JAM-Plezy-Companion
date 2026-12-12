@@ -10,7 +10,7 @@ Use Windows with Plezy and Python 3.10 or newer with Tkinter. TailShots uses Win
 
 ## Installation
 
-Follow the [Windows installation steps](../README.md#installation). Keep the `App` folder next to **JAM Plezy Companion.cmd**.
+Follow the [Windows installation steps](../.github/README.md#installation). Keep the `App` folder next to **JAM Plezy Companion.cmd**.
 
 ## Getting Started
 
