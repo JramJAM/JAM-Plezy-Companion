@@ -2,58 +2,97 @@
 
 ## Overview
 
-JAM Plezy Companion lets you switch playback presets while watching a video in Plezy. It can remember your picture and subtitle settings for each series, keep favorite presets in a floating window, and send new screenshots to another device with TailShots.
+JAM Plezy Companion lets you switch picture settings while watching a video in [Plezy](https://plezy.app/) on Windows. Compare two presets on the same scene. Once Companion recognizes the series, it remembers your choice for the next episode.
+
+You can also adjust subtitles for each series, keep favorites in a floating window and send new screenshots to another device with **TailShots**.
+
+[Installation](#installation) · [Getting Started](#getting-started) · [How to Use](#how-to-use) · [Troubleshooting](#troubleshooting) · [Full feature guide](App/README.md)
 
 ## System Requirements
 
-- A Windows computer with Plezy installed.
-- Python 3.10 or newer with Tcl/Tk (Tkinter). The launcher looks for Python through `uv`, `pyw.exe` or `pythonw.exe`.
-- For TailShots transfers, Windows PowerShell and Tailscale with Taildrop available on the receiving device.
+- A Windows PC with [Plezy](https://github.com/edde746/plezy#download).
+- Python 3.10 or newer with Tcl/Tk (Tkinter).
+- For **TailShots**, Windows PowerShell on your PC. To send files, run [Tailscale with Taildrop](https://tailscale.com/docs/features/taildrop) on both of your devices.
 
 ## Installation
 
-1. Open Plezy at least once under your Windows account so it can create its settings file. Close Plezy before setting up live switching.
-2. Install Python with Tcl/Tk if you do not already have it. If you use `uv`, run `uv python install 3.13` in PowerShell.
-3. Open the [JAM Plezy Companion repository](https://github.com/JramJAM/JAM-Plezy-Companion). Choose **Code** → **Download ZIP**, then right-click the downloaded file and choose **Extract All**. Keep the launcher and the `App` folder together.
-
-If you already use Git for Windows and GitHub CLI, you can get the same files from PowerShell instead. Sign in with an account that has access to the repository.
-
-```powershell
-gh auth login --hostname github.com --git-protocol https
-gh auth setup-git --hostname github.com
-gh repo clone JramJAM/JAM-Plezy-Companion
-Set-Location JAM-Plezy-Companion
-```
+1. Open Plezy once to create your settings, then close it.
+2. If you need Python, choose a Windows installer from [Python.org](https://www.python.org/downloads/windows/). Keep Tcl/Tk enabled and choose the option to add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell instead.
+3. On the [JAM Plezy Companion repository page](https://github.com/JramJAM/JAM-Plezy-Companion), select **Code → Download ZIP**.
+4. Right-click the ZIP file and choose **Extract All**. Keep **JAM Plezy Companion.cmd** and the **App** folder together.
 
 ## Getting Started
 
-1. Double-click **JAM Plezy Companion.cmd** in the project folder. From PowerShell in the same folder, run `& '.\JAM Plezy Companion.cmd'`.
-2. Select **Conf Edit**. If the bottom bar shows **Enable live switching**, click it.
-3. Click **Launch Plezy**. If Plezy is already running, finish any current playback before confirming the restart.
-4. Play a video in Plezy. In **Conf Edit**, double-click a saved preset to apply it. If your list is empty, choose **New preset**, give it a name, edit its settings and click **Use preset**.
+### Connect to Plezy
+
+1. In the extracted folder, double-click **JAM Plezy Companion.cmd**. Select **Conf Edit**.
+2. Click **Enable live switching** at the bottom. Skip this step if you see **Disable live switching**.
+3. Click **Launch Plezy** and play a video. If prompted to restart Plezy, finish watching first. Restarting closes the current video.
+
+### Try your first preset
+
+A **preset** is a saved group of settings for MPV, Plezy’s video player. If you already have presets, double-click one to apply it.
+
+If you see only **Current configuration**, try this comparison.
+
+1. Select **Current configuration** and click **Duplicate**. Name the copy and click **Save preset** to keep your starting settings.
+2. Click **Duplicate** again and give the second copy a different name.
+3. Toggle **Deband** to compare how [debanding](https://mpv.io/manual/stable/#options-deband) smooths bands of color in skies and shadows. Leave the number fields blank for MPV’s defaults, then click **Use preset**.
+4. Double-click each preset to compare the same scene. A dot marks the selected preset. Look for **Preset active in playback** in the bottom bar.
+
+> **Close Plezy first when you finish watching.** Companion saves edits locally and writes them to Plezy’s settings after Plezy closes. If you closed Companion first, reopen it while Plezy is closed.
 
 ## How to Use
 
-- **[Conf Edit](App/README.md#conf-edit)** lets you create and edit MPV presets. Pick a **Default Preset** for videos without a saved choice.
-- **[Floating switcher](App/README.md#floating-preset-switcher)** keeps up to six favorites on top and lets you compare two presets.
-- **[Subtitles](App/README.md#subtitles)** adjusts dialogue size and position for one series or all videos.
-- **[Per-Show Settings](App/README.md#per-show-settings)** lets you search for a series and change its saved preset or subtitles.
-- **[TailShots](App/README.md#tailshots)** sends new screenshots to a Tailscale device you choose. Use **Dry run** to check the folder without transferring files.
-- **[Themes](App/README.md#themes)** follows Windows by default. You can also choose one of 22 bundled themes.
+### Remember settings for a series
 
-### What stays on each computer
+1. Play an episode and wait for the series name in the bottom bar.
+2. In **Conf Edit**, leave **Global Override** off and double-click a preset. Companion remembers your last choice for that series.
+3. In **[Subtitles](App/README.md#subtitles)**, leave **Global Override** off, choose a position and size, then click **Apply to this show**.
 
-Your presets and TailShots destination stay in your Windows profile. Set up live switching and TailShots separately on each computer. Keep settings files and screenshots that show personal details private.
+In **Conf Edit**, choose a **Default Preset** for videos without a saved choice. In **[Per-Show Settings](App/README.md#per-show-settings)**, you can change or clear the preset and subtitles separately.
 
-| Local data | Location or setup |
+The two **Global Override** controls work independently. You can use one subtitle size across all videos while keeping each series’ picture settings. Turn the override off to resume your saved choices.
+
+### Switch presets during playback
+
+| Task | What to do |
 | --- | --- |
-| Plezy preferences, MPV presets and media metadata | Plezy's profile under `%APPDATA%\com.edde746\Plezy`, including `shared_preferences.json` and `plezy_downloads.db` |
-| JAM Plezy Companion’s pending edits, favorites, show choices, theme and TailShots settings | `%LOCALAPPDATA%\Plezy MPV Preset Editor`, including `changes.json` and the preset backup |
-| Screenshots and media | The folder configured in Plezy or TailShots on each computer |
+| Edit a preset | Click it once in **[Conf Edit](App/README.md#conf-edit)**. **Save preset** updates it, including during playback if it’s active. **Use preset** saves and switches to it. |
+| Keep favorites handy | Select a preset, click **Add favorite** and open **[Floating switcher](App/README.md#floating-preset-switcher)**. You can pin up to six. |
+| Compare two presets | In the full switcher, choose two presets under **[A/B Toggle](App/README.md#ab-toggle)**. Click **Switch to A** or **Switch to B**. |
+| Switch with the keyboard | Enable **Global shortcuts** in the switcher. Use **Ctrl+Shift+F1** through **Ctrl+Shift+F6** while a video is playing or paused. |
+
+### Send screenshots with TailShots
+
+1. Open **[TailShots](App/README.md#tailshots)** and enter the receiving device’s Tailscale name. Leave the folder blank to watch Plezy’s screenshot folder or choose one with **Browse…**.
+2. Select **Dry run**, click **Start watching** and take a new screenshot in Plezy. Look for **Would send** in the log. Existing files are skipped.
+3. Click **Stop watching**, clear **Dry run** and click **Start watching** again. Take a new screenshot to send it.
+
+Leave **Delete after sending** off to keep local copies. If enabled, it removes each local screenshot five seconds after a successful transfer.
+
+### Change the appearance
+
+Open **[Themes](App/README.md#themes)** in the upper right. **System Default** follows Windows and lets you switch modes for the current session with the sun or moon button. You can also choose from 22 built-in themes.
+
+### Where your settings are saved
+
+Your presets and TailShots destination stay in your Windows profile. Set them up separately on each computer. Keep these files private and hide personal details in screenshots you share.
+
+| Saved information | Folder |
+| --- | --- |
+| Plezy presets and current playback settings | `%APPDATA%\com.edde746\Plezy` |
+| Pending edits, preset backup, favorites, series settings, theme and TailShots destination | `%LOCALAPPDATA%\Plezy MPV Preset Editor` |
 
 ## Troubleshooting
 
-- **The launcher cannot find Python.** Check that Python 3.10 or newer includes Tcl/Tk and that the launcher can find it. With `uv`, run `uv run --locked --python 3.13 python -m tkinter` from the project folder. A small demo window should appear.
-- **A message mentions a missing preferences file.** Open Plezy with the same Windows account, close it, then reopen JAM Plezy Companion.
-- **Launch Plezy cannot find the player.** The button expects `%LOCALAPPDATA%\Programs\Plezy\plezy.exe`. If you installed Plezy elsewhere, open it yourself.
-- **Playback or screenshot settings need attention.** See the [detailed troubleshooting guide](App/README.md#troubleshooting).
+| Problem | What to try |
+| --- | --- |
+| The launcher can’t find Python | Check that Windows can find `uv`, `pyw.exe` or `pythonw.exe`. With standard Python, run `python -m tkinter` in PowerShell. A [demo window](https://docs.python.org/3/library/tkinter.html) confirms Tkinter works. |
+| Plezy’s preferences are missing | Open Plezy under the same Windows account, close it and reopen Companion. |
+| **Launch Plezy** can’t find the player | Open Plezy yourself if it’s installed outside `%LOCALAPPDATA%\Programs\Plezy`. |
+| **Live switching setup pending** | Click **Launch Plezy** and confirm the restart when you’re ready to close playback. |
+| **Preset partially applied** | Check the listed settings. Try reopening the video to apply options that can’t change during playback. |
+| A series isn’t remembered | Check that its name appears in the bottom bar and the relevant **Global Override** is off. |
+
+See the [detailed troubleshooting guide](App/README.md#troubleshooting) for conflicting edits, screenshot filenames and transfer retries.
