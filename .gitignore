@@ -11,16 +11,20 @@ __pycache__/
 *.p12
 *.key
 
-# Plezy preferences, editor journals, and local cache copies
-shared_preferences.json
-changes.json
-previous-mpv-settings.json
+# Plezy settings, journals, exports and renamed backups
+*.json
+*.json.*
+*.json~
+!/App/modern-color-schemes.json
+*.conf
+*.conf.*
+*.conf~
+*.bak
+*.old
+
+# Local cache copies
 plezy_downloads.db
 plezy_downloads.db-*
-prefs.json
-preferences.json
-journal.json
-*.json.*.tmp
 
 # Local environments, build outputs and developer tools
 venv/
@@ -55,7 +59,6 @@ Desktop.ini
 *.sqlite3-*
 screenshots/
 fixtures-local/
-tailscale-status*.json
 * [[]*-*-*.*[]].png
 * [[]*-*-*.*[]].jpg
 * [[]*-*-*.*[]].jpeg

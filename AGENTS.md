@@ -50,7 +50,15 @@ If Git lacks a commit identity on a new computer, configure a repository-local i
 - After pushing, fetch again. Confirm the tracking branch and matching commit IDs, zero ahead/behind counts and the final worktree status. If a push is rejected, fetch and reassess ancestry. Fast-forward when safe. Preserve both sides of a divergence. Force pushes, destructive resets, rewriting published or local history, and branch deletion require separate explicit permission. Prefer a revert commit for rollback.
 - If the network, authentication or privacy check fails, keep all local work and commits, report which step failed, and retry at the next development task. Report when the latest remote version could not be verified. Keep the repository private.
 
-The shared development branch is `main`. The original computer also retains a local-only `master` for historical rollback. Never push that branch, any descendant containing that history, or a tag pointing into it. Use `main` or branches based on its reviewed snapshot for shared development. Current and future TailShots destinations belong only in local application settings. Keep actual device names out of every uploaded file, diff, commit message and tag.
+The shared development branch is `main`. The original computer also retains a local-only `master` for historical rollback. Never push that branch, any descendant containing that history, or a tag pointing into it. Use `main` or branches based on its reviewed snapshot for shared development.
+
+### Preset and TailShots privacy
+
+Keep real preset names, settings, associations and TailShots destinations out of files, examples, screenshots, paths, commit messages, branches and tags. Use synthetic data for tests. Never print private values in audit output.
+
+On each development computer, review `tools/git_privacy.py` and install its local hooks with `python -I -B tools/git_privacy.py --install` from the repository root. Use Git with configurable hooks (tested with Git for Windows 2.56). Repeat after updating the script or moving the checkout or interpreter. Check `git hook list` for each of `pre-commit`, `commit-msg` and `pre-push`. The installer keeps a separate copy under Git's local directory and preserves the original history safeguard.
+
+Run `python -I -B tools/test_git_privacy.py -v` to check the hooks with a disposable local repository. They compare changes with settings on this computer only. Review all outgoing history even when the hooks pass. If a check fails, resolve it before uploading.
 
 ## Windows appearance
 
