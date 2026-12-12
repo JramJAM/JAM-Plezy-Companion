@@ -28,6 +28,7 @@ class GitFixture(unittest.TestCase):
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(root / "empty-config"))
 
         self.device = "fixture-receiver.invalid"
+        self.folder = r"X:\Fixture captures\Private stills"
         self.preset = {"name": "Fixture playback choice", "text": "contrast=17\r\nsaturation=-19\nhue=7"}
         self.queued = {"name": "Fixture queued choice", "text": "hue=-11\nbrightness=16"}
         self.previous = {"name": "Fixture previous choice", "text": "gamma=-21\nhue=18"}
@@ -36,7 +37,7 @@ class GitFixture(unittest.TestCase):
         self.preferences.write_text(json.dumps({"mpv_config_presets": json.dumps([self.preset])}))
         journal = root / "Plezy MPV Preset Editor" / "changes.json"
         journal.parent.mkdir()
-        journal.write_text(json.dumps({"screenshots": {"host": self.device},
+        journal.write_text(json.dumps({"screenshots": {"host": self.device, "folder": self.folder},
                                        "pending": {"after": {"presets": [self.queued]}}}))
         journal.with_name("previous-mpv-settings.json").write_text(
             json.dumps({"mpv_config_presets": json.dumps([self.previous])}))
@@ -59,7 +60,7 @@ class GitFixture(unittest.TestCase):
         if blocked:
             self.assertNotEqual(result.returncode, 0, output)
             self.assertIn("Git blocked", output)
-            for secret in (self.device, self.preset["name"], self.queued["name"], self.previous["name"],
+            for secret in (self.device, self.folder, self.preset["name"], self.queued["name"], self.previous["name"],
                            *self.preset["text"].splitlines()):
                 self.assertNotIn(secret.casefold(), output.casefold())
         else:
@@ -90,6 +91,30 @@ class GitPrivacyTests(GitFixture):
                 self.git("restore", "--staged", "--", path)
         self.git("commit", "--allow-empty", "-m", self.preset["name"], blocked=True)
 
+    def test_forced_adds_and_private_text(self):
+        cases = [(".env", "fixture"), ("capture.log", "fixture"), ("notes.md", self.folder),
+                 ("notes.md", self.folder.replace("\\", "/")), ("notes.md", json.dumps(self.folder)),
+                 ("notes.md", "ghp_" + "x" * 36), ("notes.md", "https://" + "fixture:example@example.invalid/"),
+                 ("notes.md", "X:" + r"\Users\Fixture\example"), ("notes.md", "-----BEGIN " + "PRIVATE KEY-----")]
+        for path, content in cases:
+            with self.subTest(path=path):
+                (self.repo / path).write_text(content)
+                self.git("add", "-f", path)
+                output = self.git("commit", "-m", "Synthetic input", blocked=True)
+                self.assertNotIn(content, output)
+                self.git("restore", "--staged", "--", path)
+
+    def test_ignored_file_removed_before_push(self):
+        self.git("push", "origin", "main")
+        baseline = self.git("ls-remote", "origin")
+        (self.repo / ".env").write_text("fixture")
+        self.git("add", "-f", ".env")
+        self.git("commit", "--no-verify", "-m", "Add a local file")
+        self.git("rm", ".env")
+        self.git("commit", "-m", "Remove the local file")
+        self.git("push", "origin", "main", blocked=True)
+        self.assertEqual(self.git("ls-remote", "origin"), baseline)
+
     def test_push_checks_tags_and_intermediate_commits(self):
         notes = self.repo / "notes.md"
         notes.write_text("Ordinary project notes")
@@ -113,6 +138,7 @@ class MainSyncTests(GitFixture):
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(self.repo)
         self.root = self.git("rev-parse", "HEAD")
+        self.git("config", "user.email", "fixture@users.noreply.github.com")
         Path("tools").mkdir()
         Path("tools/git_privacy.py").write_bytes(GUARD.read_bytes())
         self.git("add", "tools/git_privacy.py")
@@ -151,6 +177,13 @@ class MainSyncTests(GitFixture):
         self.assertEqual(self.git("rev-parse", "origin/main"), self.start)
         sync_main.sync(current)
         self.assertEqual(self.git("ls-remote", "--refs", "origin"), f"{current}\trefs/heads/main")
+
+    def test_intermediate_private_email_is_held_locally(self):
+        self.git("commit", "--allow-empty", "--author=Fixture <private@example.invalid>", "-m", "Local update")
+        self.git("commit", "--allow-empty", "-m", "Later update")
+        with self.assertRaisesRegex(SystemExit, "email privacy"):
+            sync_main.sync(self.git("rev-parse", "HEAD"))
+        self.assertEqual(self.git("ls-remote", "--refs", "origin"), f"{self.start}\trefs/heads/main")
 
     def test_fast_forward_preserves_edits_and_stops_on_divergence(self):
         other = self.advance_remote()

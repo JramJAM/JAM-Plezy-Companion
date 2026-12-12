@@ -79,6 +79,10 @@ def sync(reviewed=None):
             print(f"Local main is {ahead} commit(s) ahead. Review origin/main..HEAD before publishing.")
             return
         check_hooks()
+        # Both identities are published, including those in intermediate commits.
+        emails = git("log", "--format=%ae%n%ce", f"{UPSTREAM}..{reviewed}").splitlines()
+        if not emails or any(not address.lower().endswith("@users.noreply.github.com") for address in emails):
+            raise SystemExit("Automatic sync stopped. Check outgoing author and committer email privacy.")
         check_checkout()
         check_public_repo()
         # Pin the exact reviewed object. A concurrent commit must wait for its own review.

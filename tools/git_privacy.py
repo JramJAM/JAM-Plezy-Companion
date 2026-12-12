@@ -4,7 +4,7 @@ from collections import Counter
 from functools import lru_cache
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shlex
 import subprocess
@@ -14,6 +14,11 @@ import sys
 # The last reviewed shared commit. New branches can include this history.
 REVIEWED = "d5e8c749d62953dca068f495b2ce2e3a1f9b36a6"
 EVENTS = ("pre-commit", "commit-msg", "pre-push")
+PRIVATE_TEXT = re.compile(
+    r"\b[a-z]:[\\/]+users[\\/]+|https?://[^/\s]+@|"
+    r"\b(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----",
+    re.IGNORECASE,
+)
 
 
 def git(*args):
@@ -50,9 +55,13 @@ def private_values():
     profile = Path(os.environ["APPDATA"]) / "com.edde746/Plezy"
     editor = Path(os.environ["LOCALAPPDATA"]) / "Plezy MPV Preset Editor"
     journal = read_settings(editor / "changes.json")
-    host = journal.get("screenshots", {}).get("host", "").strip().rstrip(":")
+    screenshots = journal.get("screenshots", {})
+    host = screenshots.get("host", "").strip().rstrip(":")
     names = {journal.get("active_name")}
     settings = {journal.get("active_text")}
+    folder = PureWindowsPath(screenshots.get("folder") or "")
+    if folder.is_absolute() and folder.name:
+        settings.update((str(folder), folder.as_posix()))
     records = []
     for path in (profile / "shared_preferences.json", editor / "previous-mpv-settings.json"):
         prefs = read_settings(path)
@@ -104,11 +113,13 @@ def check_text(text, values, previous=""):
     pattern, texts = values
     content = normalize(text)
     if any(value in content for value in texts):
-        raise SystemExit("Git blocked possible private preset settings.")
+        raise SystemExit("Git blocked possible private preset or screenshot settings.")
     # Only grandfather unchanged lines, never a new copy of the same line.
     if previous:
         added = Counter(text.splitlines()) - Counter(previous.splitlines())
         content = normalize("\n".join(added))
+    if PRIVATE_TEXT.search(content):
+        raise SystemExit("Git blocked a possible credential or local profile path.")
     if pattern.search(content):
         raise SystemExit("Git blocked a possible private preset or TailShots destination.")
 
@@ -121,6 +132,7 @@ def is_settings(value):
     fields = {"mpv_config_presets", "mpv_config_text", "mpv_config_entries", "active_text",
               "screenshots", "show_titles", "switcher", "pending"}
     return (bool(fields.intersection(value))
+            or ("host" in value and ("folder" in value or "delete_after_sending" in value))
             or ("name" in value and ("text" in value or "entries" in value))
             or any(is_settings(child) for child in value.values()))
 
@@ -137,10 +149,19 @@ def check_changes(values, commit=None):
     command = (["diff-tree", "--root", "-r", "-m", "--no-commit-id", commit]
                if commit else ["diff", "--cached"])
     raw = git(*command, "--raw", "--no-abbrev", "-z", "--no-renames", "--diff-filter=AMT")
-    fields = iter(raw.rstrip(b"\0").split(b"\0"))
+    if not raw:
+        return
+    # Ignore rules alone do not stop forced adds or changes to an already tracked file.
+    # With renames disabled the raw diff alternates headers and paths, even for merges.
+    fields = raw.rstrip(b"\0").split(b"\0")
+    ignored = subprocess.run(["git", "--no-replace-objects", "check-ignore", "--no-index", "-z", "--stdin"],
+                             input=b"\0".join(fields[1::2]) + b"\0", capture_output=True)
+    if ignored.returncode == 0:
+        raise SystemExit("Git blocked a file covered by local ignore rules.")
+    if ignored.returncode != 1:
+        raise SystemExit("Git could not check ignored paths.")
+    fields = iter(fields)
     for header in fields:
-        if not header:
-            continue
         path = next(fields).decode()
         if path != "App/modern-color-schemes.json" and re.search(
                 r"\.(?:json|conf)(?:[.~]|$)|\.(?:bak|old)$", path, re.I):
