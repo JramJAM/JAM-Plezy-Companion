@@ -22,7 +22,7 @@ def _file_path(path):
 def media_locator(raw):
     if not isinstance(raw, str) or not raw:
         return None
-    if ntpath.isabs(raw):
+    if (sys.platform.startswith("linux") and raw.startswith("/")) or ntpath.isabs(raw):
         return "file", _file_path(raw), ""
     try:
         url = urlsplit(raw)
@@ -30,7 +30,7 @@ def media_locator(raw):
         return None
     path = unquote(url.path)
     if url.scheme == "file":
-        if url.netloc and (sys.platform == "win32" or url.netloc != "localhost"):
+        if url.netloc and (sys.platform == "win32" or url.netloc.lower() != "localhost"):
             path = "//" + url.netloc + path
         elif sys.platform == "win32" or re.match(r"^/[A-Za-z]:/", path):
             path = path.lstrip("/")
@@ -76,6 +76,35 @@ def _part_matches(part, value, kind):
     return isinstance(path, str) and _file_path(path) == value
 
 
+def _download_matches(db, database, value):
+    if not value.startswith("/"):
+        yield from db.execute(
+            "SELECT server_id, grandparent_rating_key FROM downloaded_media "
+            "WHERE type='episode' AND lower(replace(video_file_path,'/','\\'))=lower(?)", (value,))
+        return
+    # Plezy stores its own downloads relative to the application support
+    # folder alongside the database. Custom download locations stay absolute.
+    prefix = posixpath.join(str(database.parent), "")
+    relative = value.removeprefix(prefix)
+    yield from db.execute(
+        "SELECT server_id, grandparent_rating_key FROM downloaded_media "
+        "WHERE type='episode' AND video_file_path COLLATE BINARY IN (?, ?)", (value, relative))
+
+    # Newer caches keep later parts of stacked episodes in a JSON array.
+    if not any(row[1] == "additional_part_paths" for row in db.execute("PRAGMA table_info(downloaded_media)")):
+        return
+    for server, series, raw in db.execute(
+        "SELECT server_id, grandparent_rating_key, additional_part_paths FROM downloaded_media "
+        "WHERE type='episode' AND additional_part_paths IS NOT NULL"
+    ):
+        try:
+            parts = json.loads(raw)
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if isinstance(parts, list) and (value in parts or relative in parts):
+            yield server, series
+
+
 def resolve_show(database, locator):
     kind, value, host = locator
     machine = re.search(r"(?:^|\.)([0-9a-f]{40})\.plex\.direct$", host or "")
@@ -114,12 +143,7 @@ def resolve_show(database, locator):
                         series = item.get("SeriesId") if item.get("Type") == "Episode" else None
                         matches[server, series if _identity(series) else None] = _title(item.get("SeriesName"))
         if kind == "file" and not matches:
-            condition = ("video_file_path = ?" if value.startswith("/") else
-                         "lower(replace(video_file_path,'/','\\'))=lower(?)")
-            for server, series in db.execute(
-                "SELECT server_id, grandparent_rating_key FROM downloaded_media "
-                "WHERE type='episode' AND " + condition, (value,)
-            ):
+            for server, series in _download_matches(db, database, value):
                 matches[server, series] = None
     if len(matches) == 1:
         (server, series), name = next(iter(matches.items()))

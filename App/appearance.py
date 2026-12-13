@@ -5,6 +5,7 @@ import weakref
 import tkinter as tk
 from tkinter import font, ttk
 
+from desktop import ALT_OR_SUPER
 from theme_library import TOKENS, load_themes
 
 if sys.platform == "win32":
@@ -163,7 +164,7 @@ class Appearance:
     def activate_button(event):
         # Keep existing widget shortcuts and modified key combinations intact.
         if (isinstance(event.widget, (ttk.Button, ttk.Checkbutton))
-                and not event.state & (0x1 | 0x4 | 0x20000) and not event.widget.bind("<Return>")):
+                and not event.state & (0x1 | 0x4 | ALT_OR_SUPER) and not event.widget.bind("<Return>")):
             event.widget.invoke()
             return "break"
 

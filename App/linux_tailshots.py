@@ -153,7 +153,7 @@ class Watcher:
             if fingerprint(folder, name, sent) is not None:
                 report(f"Would send '{name}'.")
             return
-        self.check_settings()
+        delete_enabled = self.check_settings()
         # A private, unnamed snapshot isolates the transfer from concurrent
         # writes. Pass it as stdin and keep the original name on the receiver.
         with tempfile.TemporaryFile() as snapshot:
@@ -165,35 +165,43 @@ class Watcher:
                             "-", self.host + ":"], stdin=snapshot, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=60, check=True)
         report("Screenshot sent.")
-        if self.check_settings():
+        # Turning deletion on during a transfer applies to future transfers.
+        if self.check_settings() and delete_enabled:
             self.deletions.submit(delete_after_send, time.monotonic() + 5, self.path, name, sent, digest)
 
     def scan(self):
         with directory(self.path) as folder:
             with os.scandir(folder) as entries:
-                files = {item.name: signature(item.stat(follow_symlinks=False))
-                         for item in entries if SCREENSHOT.fullmatch(item.name)}
+                names = [item.name for item in entries if SCREENSHOT.fullmatch(item.name)]
             location = identity(os.fstat(folder))
             if self.baseline != location:
                 self.baseline = location
-                self.known.update(files)
+                self.known.update(names)
                 self.pending.clear()
                 mode = "Dry run only." if self.dry else "Sending enabled."
                 report(f"Watching for new screenshots. {mode}")
-                report(f"Skipped {len(files)} existing screenshot(s). Use Stop watching to finish.")
+                report(f"Skipped {len(names)} existing screenshot(s). Use Stop watching to finish.")
                 report("Looking for names like Episode [0-12-34.567].png. See TailShots in the manual.")
                 return
-            for name in self.pending.keys() - files.keys():
+            for name in self.pending.keys() - names:
                 self.pending.pop(name)
-            for name, current in files.items():
+            for name in names:
+                if name in self.known and name not in self.pending:
+                    continue
                 if stopped():
                     break
+                try:
+                    current = signature(os.stat(name, dir_fd=folder, follow_symlinks=False))
+                except FileNotFoundError:
+                    # A concurrent deletion is not a disconnect. Retire this name
+                    # without dropping unrelated captures waiting for a stable size.
+                    self.known.add(name)
+                    self.pending.pop(name, None)
+                    continue
                 if name not in self.known:
                     self.known.add(name)
                     if current:
                         self.pending[name] = (current, 0)
-                    continue
-                if name not in self.pending:
                     continue
                 previous, retry = self.pending[name]
                 if not current or current[:2] != previous[:2] or (retry and current != previous):

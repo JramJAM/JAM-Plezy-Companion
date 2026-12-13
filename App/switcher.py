@@ -6,7 +6,7 @@ from presets import MAX_SWITCHER_OPACITY, MIN_SWITCHER_OPACITY
 import theme_dialogs as messagebox
 from viewport import Viewport
 from desktop import (
-    MODIFIER_KEYS, RESERVED_HOTKEYS, SHORTCUT_SCOPE, WINDOWS,
+    ALT_OR_SUPER, MODIFIER_KEYS, RESERVED_HOTKEYS, SHORTCUT_SCOPE, WINDOWS,
     KeyboardShortcut, bind_close, recorded_key,
 )
 
@@ -81,8 +81,8 @@ class ComparisonKeyRecorder:
                 self.restart(event)
                 return "break"
             return None
-        if (event.keysym in ("Tab", "Escape") and not self.record_navigation.get()
-                and not event.state & (0x4 | 0x20000)):
+        if (event.keysym in ("Tab", "ISO_Left_Tab", "Escape") and not self.record_navigation.get()
+                and not event.state & (0x4 | ALT_OR_SUPER)):
             self.modifier = None
             return None
         key, modifiers = recorded_key(event)

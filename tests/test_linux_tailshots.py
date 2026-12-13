@@ -1,4 +1,5 @@
 """Exercise the Linux watcher with only disposable files and a fake Tailscale CLI."""
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -41,6 +42,17 @@ class LinuxTailShotsTests(unittest.TestCase):
 
     def save(self):
         self.journal.write_text(json.dumps({"screenshots": self.settings}))
+
+    def test_typed_home_folder_matches_browsed_folder(self):
+        from screenshots import watch_settings
+
+        host = self.settings["host"]
+        with patch.dict(os.environ, HOME=str(self.base)):
+            self.assertEqual(watch_settings(host, "~/" + self.folder.name), (host, str(self.folder)))
+            self.assertEqual(watch_settings(host, ""), (host, ""))
+            for invalid in ("relative/path", "~someone/Pictures", "~/bad\x00path"):
+                with self.assertRaises(ValueError):
+                    watch_settings(host, invalid)
 
     def test_default_quoted_legacy_and_duplicate_directory_aliases(self):
         self.preferences.write_text("{}")
@@ -96,6 +108,32 @@ class LinuxTailShotsTests(unittest.TestCase):
             send.assert_called_once()
             self.assertEqual(send.call_args.args[1], new.name)
 
+    def test_disappearing_file_does_not_reset_other_pending_screenshots(self):
+        vanished = self.folder / "Temporary [0-12-35.678].png"
+        scandir = os.scandir
+
+        @contextmanager
+        def concurrent_removal(folder):
+            with scandir(folder) as entries:
+                listed = list(entries)
+                vanished.unlink()
+                yield listed
+
+        with patch.object(self.watcher, "transfer") as send:
+            self.watcher.scan()
+            self.capture.write_bytes(b"new")
+            self.watcher.scan()
+            vanished.write_bytes(b"temporary")
+            with patch.object(shots.os, "scandir", concurrent_removal):
+                self.watcher.scan()
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[1], self.capture.name)
+            vanished.write_bytes(b"reused")
+            self.watcher.scan()
+            self.watcher.scan()
+            send.assert_called_once()
+            self.assertFalse(self.watcher.pending)
+
     def test_cli_receives_original_name_and_stable_snapshot_then_schedules_deletion(self):
         self.settings["delete_after_sending"] = True
         self.save()
@@ -122,6 +160,21 @@ class LinuxTailShotsTests(unittest.TestCase):
             self.assertAlmostEqual(sleep.call_args.args[0], 5, delta=.5)
         self.assertFalse(self.capture.exists())
         self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_deletion_requires_opt_in_before_and_after_transfer(self):
+        def toggle_during_send(*args, **kwargs):
+            self.settings["delete_after_sending"] = not self.settings["delete_after_sending"]
+            self.save()
+
+        self.watcher.scan()
+        with patch.object(shots.subprocess, "run", side_effect=toggle_during_send) as send:
+            for path in (self.capture, self.folder / "Next [0-12-36.567].png"):
+                path.write_bytes(b"demo")
+                self.watcher.scan()
+                self.watcher.scan()
+                self.deletions.submit.assert_not_called()
+                self.assertTrue(path.exists())
+            self.assertEqual(send.call_count, 2)
 
     def test_timeout_and_modified_retry_are_not_sent_again(self):
         self.watcher.scan()

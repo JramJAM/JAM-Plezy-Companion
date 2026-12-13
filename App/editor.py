@@ -26,6 +26,7 @@ from presets import (
 from desktop import (
     MOD_CONTROL, MOD_SHIFT, WINDOWS, active_dialog, bind_close, favorite_key,
     KeyboardShortcut, PresetHotkeys, close_handle, launch, plezy_pids, request_close, restore_window, single_instance,
+    window_bounds,
 )
 
 APP_NAME = "JAM Plezy Companion"
@@ -83,6 +84,9 @@ class Editor:
         self.theme_picker = None
         self.appearance_job = None
         self.build()
+        if not WINDOWS:
+            from linux_desktop import configure_editing
+            configure_editing(root)
         self.appearance_notifications = AppearanceNotifications(root, self.apply_appearance)
         self.show(self.active_index())
         self.tick_job = self.root.after_idle(self.startup)
@@ -1202,9 +1206,6 @@ class Editor:
         elif enabled != configured:
             status = "Live switching setup pending"
             detail = "Use Launch Plezy to restart once and apply this change."
-        elif not WINDOWS and os.environ.get("XDG_SESSION_TYPE") == "x11" and self.pids and state != "live":
-            status = "Plezy is open"
-            detail = "Plezy 2.26 needs Wayland for video. You can still edit and save presets here."
         elif not self.pids:
             status = "Plezy is closed"
             detail = "Presets are saved to Plezy." if not pending else "Waiting to save presets to Plezy."
@@ -1218,6 +1219,9 @@ class Editor:
             detail = "Could not apply live: " + ", ".join(failures)
         elif state == "applying":
             status = "Applying selected preset…"
+        elif not WINDOWS and os.environ.get("XDG_SESSION_TYPE") == "x11":
+            status = "Plezy is open"
+            detail = "Plezy 2.26 needs Wayland for video. You can still edit and save presets here."
         else:
             status = "Waiting for Plezy playback"
         if pending and not detail:
@@ -1321,15 +1325,13 @@ class Editor:
             return
         if self.leave_draft():
             self.closing = True
-            if self.root.state() == "normal" and self.root.winfo_ismapped():
-                root = self.root
-                bounds = [root.winfo_x(), root.winfo_y(), root.winfo_width(), root.winfo_height()]
-                if self.store.local.get("window") != bounds:
-                    try:
-                        self.store.save_window(bounds)
-                    except OSError:
-                        messagebox.showerror("Window position not saved",
-                                             "Your previous window position was kept.", parent=root)
+            bounds = window_bounds(self.root)
+            if bounds is not None and self.store.local.get("window") != bounds:
+                try:
+                    self.store.save_window(bounds)
+                except OSError:
+                    messagebox.showerror("Window position not saved",
+                                         "Your previous window position was kept.", parent=self.root)
             self.show_library.close()
             self.screenshots.close()
             if self.switcher:

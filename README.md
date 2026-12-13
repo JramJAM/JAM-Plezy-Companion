@@ -50,7 +50,7 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
    ```
 
 4. If Tk is missing, setup uses your configured Ubuntu package sources to download a private copy for your account. This needs an internet connection. Setup adds a menu entry without enabling startup. Search **Applications** for **JAM Plezy Companion** and open it. You can add it to Favorites.
-5. If you see a profile question, choose the installation you actually use. If Companion asks for a file, select Plezy’s `shared_preferences.json` in the [settings folder](#where-settings-are-saved). Press **Ctrl+H** to show hidden folders.
+5. If you see a profile question, choose the installation you actually use. If Companion asks for a file, select Plezy’s `shared_preferences.json` in the [settings folder](#where-settings-are-saved). You can also paste the full path into the file name box. In Zorin’s **Files** app, press **Ctrl+H** to show hidden folders.
 
 To run directly, use `"./JAM Plezy Companion.sh"` in the same folder. To remove the menu entry, run `"./JAM Plezy Companion.sh" --remove-menu`. This keeps the application and personal settings. Rerun setup after moving the application.
 
@@ -82,6 +82,8 @@ If the list contains only **Current configuration**, click **Duplicate**, give t
 
 Click once to edit a preset. Choose **New preset** to start from scratch or **Duplicate** to work from a copy. Enter one `option=value` per line in **mpv.conf**, the settings for Plezy’s video player. Start a line with `#` to leave a comment or turn off a setting. The Deband fields update the matching lines. Leave a field blank for the player default.
 
+To replace the configuration, click inside **mpv.conf**, press **Ctrl+A** to select all the text and press **Ctrl+V** to paste. Use **Ctrl+Z** to undo the replacement.
+
 If you switch presets with unsaved edits, choose **Yes** to save and switch, **No** to discard the edits and switch, or **Cancel** to keep editing the current preset.
 
 ![Conf Edit showing sample presets, the Deband controls and the configuration editor](docs/screenshots/presets.png)
@@ -99,7 +101,9 @@ If you switch presets with unsaved edits, choose **Yes** to save and switch, **N
 2. In **Conf Edit**, leave **Global Override** off. To try changes just for this show, select a preset, click **Duplicate** and give the copy a new name. Edit `mpv.conf` and click **Use preset** to see the effect on the current scene. Some options require reopening the video.
 3. In **Subtitles**, leave its **Global Override** off too. Adjust **Dialogue size** and position, then click **Apply to this show** to see the change and save it for the series.
 
-Companion remembers both choices across episodes and seasons. To switch to another saved preset, double-click it, choose a favorite or use the A/B toggle. Choose a **Default Preset** for other videos and for when playback ends. **No default** keeps the current selection.
+Companion remembers both choices across episodes and seasons. On Linux, it can also recognize downloaded episodes, including later parts of a split episode, when Plezy’s local library links the file to a single series.
+
+To switch to another saved preset, double-click it, choose a favorite or use the A/B toggle. Choose a **Default Preset** for other videos and for when playback ends. **No default** keeps the current selection.
 
 To edit a different show, open **Per-Show Settings** at the bottom right. Search for a series and select its row. Save or clear its preset and subtitles separately, even when another series is playing. Return to another module to see the playback bar again.
 
@@ -139,7 +143,7 @@ Choose **Compact mode** for a smaller window. Click **Full switcher** to change 
 
 Use a folder dedicated to Plezy screenshots. TailShots recognizes names such as `Plezy-0001 [0-12-34.567].png`. If your files have names like `mpv-shot0001.png`, add `screenshot-template=Plezy-%n [%wh-%wM-%wS.%wT]` to the presets you use in Conf Edit. Select **Use preset**, then try a new screenshot. On Linux, install the [Tailscale command-line tools](https://tailscale.com/docs/install/linux) before sending. Use **Browse…** to pick the actual folder if Plezy uses a relative path or folder shortcut.
 
-1. Enter the receiving device’s **Tailscale device** name. Choose a folder with **Browse…** or leave it blank to follow Plezy’s screenshot folder when the watcher starts. **Save settings** remembers the device and folder.
+1. Enter the receiving device’s **Tailscale device** name. Choose a folder with **Browse…** or leave it blank to follow Plezy’s screenshot folder when the watcher starts. On Linux you can also type a path such as `~/Pictures/Plezy`. **Save settings** remembers the device and folder.
 2. Select **Dry run** and click **Start watching**. Take a new screenshot in Plezy. Look for **Would send** and the filename in the local log. A dry run leaves files on your PC and does not launch Plezy.
 3. Click **Stop watching**. To send new screenshots, clear **Dry run** and click **Start watching** again. This can open Plezy. Stop watching before changing the destination or folder.
 
@@ -151,7 +155,7 @@ The watcher skips files present when it starts or regains folder access. It also
 
 ### Startup and appearance
 
-Companion remembers the main window’s size and position. Move and resize the window, then close it without minimizing or maximizing it first. If you disconnect a monitor, Companion adjusts the window to fit an available screen the next time it opens.
+Companion remembers the main window’s size and position. Move and resize the window, then close it without minimizing or maximizing it first. On Linux, closing a maximized or full-screen window keeps the last saved size and position. If you disconnect a monitor, Companion adjusts the window to fit an available screen the next time it opens.
 
 The four checkboxes below **Launch Plezy** can start Plezy when Companion opens, open the switcher, minimize Companion or start TailShots when Plezy opens. Save the receiving device before enabling automatic watching. If you change the device or folder, save it again before automatic watching can start. **Dry run** lasts only for the current session. Leave automatic watching off while testing.
 

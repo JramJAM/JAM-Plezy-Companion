@@ -1,5 +1,6 @@
 """Disposable Linux Plezy profiles and real process, socket and SQLite checks."""
 from contextlib import closing
+import json
 import os
 from pathlib import Path
 import socket
@@ -166,6 +167,9 @@ class LinuxPlayerTests(unittest.TestCase):
         movie = self.data / "Episode 1.mp4"
         locator = media_locator(str(movie))
         self.assertEqual(locator, media_locator(movie.as_uri()))
+        self.assertEqual(locator, media_locator(movie.as_uri().replace("file://", "file://LOCALHOST")))
+        with patch("shows.ntpath.isabs", return_value=False):
+            self.assertEqual(locator, media_locator(str(movie)))
         with closing(sqlite3.connect(database)) as db:
             db.execute("CREATE TABLE api_cache(cache_key TEXT, data TEXT)")
             db.execute("CREATE TABLE downloaded_media(server_id, grandparent_rating_key, type, video_file_path)")
@@ -173,3 +177,31 @@ class LinuxPlayerTests(unittest.TestCase):
             db.commit()
         self.assertIsNotNone(resolve_show(database, locator))
         self.assertIsNone(resolve_show(database, media_locator(str(movie).lower())))
+
+    def test_relative_and_multipart_downloads_are_bound_to_the_profile(self):
+        database = LivePlayer(self.profile(self.data)).detector.database
+        first = "downloads/Série/Part 1.mkv"
+        second = "downloads/Série/Part 2.mkv"
+        external = str(self.base / "Video" / "Part 3.mkv")
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("CREATE TABLE api_cache(cache_key TEXT, data TEXT)")
+            db.execute("CREATE TABLE downloaded_media(server_id, grandparent_rating_key, type, "
+                       "video_file_path, additional_part_paths)")
+            db.executemany("INSERT INTO downloaded_media VALUES (?, ?, 'episode', ?, ?)", [
+                ("fixture", "1", first, json.dumps([None, second, external])),
+                ("fixture", "2", "other.mkv", "{"),
+                ("fixture", "3", "another.mkv", json.dumps(second)),
+            ])
+            db.commit()
+        before = database.read_bytes()
+        expected = ('["fixture","1"]', "Downloaded series")
+        for path in (first, second, external):
+            self.assertEqual(resolve_show(database, media_locator((database.parent / path).as_uri())), expected)
+        for path in (self.base / second, database.parent / second.lower(), self.base / first):
+            self.assertIsNone(resolve_show(database, media_locator(str(path))))
+        self.assertEqual(database.read_bytes(), before)
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("INSERT INTO downloaded_media VALUES ('other', '4', 'episode', ?, NULL)",
+                       (str(database.parent / second),))
+            db.commit()
+        self.assertIsNone(resolve_show(database, media_locator(str(database.parent / second))))

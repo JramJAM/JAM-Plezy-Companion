@@ -4,7 +4,7 @@ from tkinter import ttk
 
 from appearance import Colors, desktop_style
 from viewport import wheel_steps
-from desktop import bind_close, work_area
+from desktop import WINDOWS, bind_close, work_area
 
 
 def preview(parent, width, colors, swatches):
@@ -97,6 +97,8 @@ class ThemePicker:
         # The last card moves on reflow even if the old scroll offset hides the whole grid.
         next(reversed(self.cards.values())).bind("<Configure>", self.update_view)
         self.refresh()
+        if not WINDOWS and editor.hotkeys:
+            editor.hotkeys.attach(window)
         window.deiconify()
         self.cards[app.theme_id].focus_set()
 

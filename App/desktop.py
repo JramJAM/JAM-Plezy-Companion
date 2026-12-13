@@ -1,4 +1,5 @@
 """Platform boundary for window geometry, player startup and shortcuts."""
+import re
 import sys
 
 WINDOWS = sys.platform == "win32"
@@ -10,6 +11,7 @@ if WINDOWS:
         plezy_pids, request_close, single_instance, work_area,
     )
     SHORTCUT_SCOPE = "Global"
+    ALT_OR_SUPER = 0x20000
 
     def favorite_key(slot):
         return VK_F1 + slot - 1
@@ -26,11 +28,12 @@ if WINDOWS:
 
 else:
     from linux_desktop import (
-        MOD_CONTROL, MOD_SHIFT, MODIFIER_KEYS, RESERVED_HOTKEYS, KeyboardShortcut,
+        MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_SUPER, MODIFIER_KEYS, RESERVED_HOTKEYS, KeyboardShortcut,
         PresetHotkeys, close_handle, current_grab, favorite_key, recorded_key, single_instance, work_area,
     )
     from linux_player import launch, plezy_pids, request_close
     SHORTCUT_SCOPE = "In-app"
+    ALT_OR_SUPER = MOD_ALT | MOD_SUPER
 
 
 def active_dialog(window):
@@ -54,6 +57,21 @@ def bind_close(window, close):
             close()
 
     window.protocol("WM_DELETE_WINDOW", close if WINDOWS else request)
+
+
+def window_bounds(root):
+    if root.state() != "normal" or not root.winfo_ismapped():
+        return None
+    x, y = root.winfo_x(), root.winfo_y()
+    if not WINDOWS:
+        # On X11 maximized windows still report a normal state. Tk's geometry
+        # uses frame coordinates, while winfo_y includes the title bar.
+        if root.attributes("-zoomed") or root.attributes("-fullscreen"):
+            return None
+        position = re.fullmatch(r"\d+x\d+\+(-?\d+)\+(-?\d+)", root.geometry())
+        if position:
+            x, y = map(int, position.groups())
+    return [x, y, root.winfo_width(), root.winfo_height()]
 
 
 def restore_window(root, saved, scale=100):

@@ -29,12 +29,14 @@ def menu_entry():
         raise ValueError("Move Companion to a folder without tabs or line breaks.")
     command = "".join(("\\" if c in '\\"$' + chr(96) else "") + c for c in str(LAUNCHER))
     command = command.replace("\\", "\\\\").replace("%", "%%")
+    # GNOME checks the executable before expanding %% in desktop arguments.
+    # Pass the absolute script path as one argument to its interpreter.
     icon = str(APP / (ID + ".svg")).replace("\\", "\\\\")
     return f"""[Desktop Entry]
 Type=Application
 Name={NAME}
 Comment=Manage Plezy presets, subtitles and screenshots
-Exec="{command}"
+Exec=/bin/sh "{command}"
 Icon={icon}
 Terminal=false
 Categories=AudioVideo;Video;

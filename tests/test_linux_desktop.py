@@ -4,9 +4,10 @@ from pathlib import Path
 import sys
 import tempfile
 import tkinter as tk
+from tkinter import ttk
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "App"))
@@ -20,6 +21,82 @@ if sys.platform.startswith("linux"):
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "Linux desktop")
 class DesktopTests(unittest.TestCase):
+    def test_select_all_and_replace_on_x11(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        text = tk.Text(root, undo=True, exportselection=False)
+        name = tk.Entry(root, exportselection=False)
+        search = ttk.Entry(root, exportselection=False)
+        for field in (text, name, search):
+            field.pack()
+        desktop.configure_editing(root)
+        root.update()
+        text.insert("1.0", "contrast=5\n# draft")
+        text.edit_reset()
+        text.focus_force()
+        root.update()
+        text.event_generate("<Control-a>")
+        self.assertEqual(text.get("sel.first", "sel.last").rstrip(), "contrast=5\n# draft")
+        with patch.object(text, "clipboard_get", side_effect=tk.TclError):
+            text.event_generate("<<Paste>>")
+        self.assertTrue(text.tag_ranges("sel"))
+        with patch.object(text, "clipboard_get", return_value="gamma=10\r\n# été"):
+            text.event_generate("<Control-v>")
+        self.assertEqual(text.get("1.0", "end-1c"), "gamma=10\n# été")
+        self.assertTrue(text.compare("insert", "==", "end-1c"))
+        text.edit_undo()
+        self.assertEqual(text.get("1.0", "end-1c"), "contrast=5\n# draft")
+        for field in (name, search):
+            field.insert(0, "Original")
+            field.focus_force()
+            root.update()
+            field.event_generate("<Control-a>")
+            self.assertEqual(field.index("sel.first"), 0)
+            self.assertEqual(field.index("sel.last"), len(field.get()))
+        with patch.object(name, "clipboard_get", return_value="Matin"):
+            name.event_generate("<<Paste>>")
+        self.assertEqual(name.get(), "Matin")
+        self.assertEqual(name.index("insert"), 5)
+
+    def test_shortcut_navigation_and_modified_return(self):
+        from appearance import Appearance
+        from switcher import ComparisonKeyRecorder
+
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        command = Mock()
+        button = ttk.Button(root, command=command)
+        for modifier in (desktop.MOD_ALT, desktop.MOD_SUPER):
+            Appearance.activate_button(SimpleNamespace(state=modifier, widget=button))
+        command.assert_not_called()
+        Appearance.activate_button(SimpleNamespace(state=0, widget=button))
+        command.assert_called_once()
+
+        recorder = Mock(listening=True)
+        recorder.record_navigation.get.return_value = False
+        backtab = SimpleNamespace(keysym="ISO_Left_Tab", state=desktop.MOD_SHIFT)
+        self.assertIsNone(ComparisonKeyRecorder.press(recorder, backtab))
+        recorder.capture.assert_not_called()
+        recorder.record_navigation.get.return_value = True
+        self.assertEqual(ComparisonKeyRecorder.press(recorder, backtab), "break")
+        recorder.capture.assert_called_once_with(desktop.KeyboardShortcut("Tab", desktop.MOD_SHIFT))
+
+    def test_window_bounds_exclude_title_bar_and_ignore_maximized_windows(self):
+        from desktop import window_bounds
+
+        root = Mock()
+        root.state.return_value = "normal"
+        root.winfo_x.return_value, root.winfo_y.return_value = 210, 121
+        root.winfo_width.return_value, root.winfo_height.return_value = 1150, 705
+        root.geometry.return_value = "1150x705+210+85"
+        root.attributes.return_value = 0
+        self.assertEqual(window_bounds(root), [210, 85, 1150, 705])
+        for flag in ("-zoomed", "-fullscreen"):
+            root.attributes.side_effect = lambda key: key == flag
+            self.assertIsNone(window_bounds(root))
+        root.state.return_value = "iconic"
+        self.assertIsNone(window_bounds(root))
+
     def test_nearest_monitor(self):
         a = 0, 24, 1200, 800
         b = 1200, 0, 3000, 1000
@@ -75,6 +152,7 @@ class DesktopTests(unittest.TestCase):
             with patch.object(linux_start, "LAUNCHER", launcher), patch.object(linux_start, "MENU", entry):
                 linux_start.menu()
                 self.assertIn('50%%', entry.read_text())
+                self.assertIn('Exec=/bin/sh "', entry.read_text())
                 self.assertIn('Terminal=false', entry.read_text())
                 linux_start.menu(remove=True)
                 self.assertFalse(entry.exists())
@@ -82,6 +160,22 @@ class DesktopTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     linux_start.menu(remove=True)
                 self.assertEqual(entry.read_text(), "other")
+
+    def test_gnome_recognizes_launcher_in_percent_path(self):
+        try:
+            from gi.repository import Gio
+        except ImportError:
+            self.skipTest("GIO introspection unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "Écran 50%"
+            folder.mkdir()
+            launcher = folder / "Companion.sh"
+            launcher.touch(mode=0o700)
+            entry = folder / "example.desktop"
+            with patch.object(linux_start, "LAUNCHER", launcher):
+                entry.write_text(linux_start.menu_entry())
+            info = Gio.DesktopAppInfo.new_from_filename(str(entry))
+            self.assertEqual(info.get_name(), linux_start.NAME)
 
     def test_additional_local_profiles(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"HOME": tmp}, clear=True):

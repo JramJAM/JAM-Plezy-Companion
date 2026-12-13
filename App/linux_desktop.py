@@ -8,6 +8,49 @@ import struct
 import tkinter as tk
 
 
+def configure_editing(root):
+    # X11 Tk normally maps Ctrl+A to the beginning of the line. Home still
+    # serves that purpose, and Ctrl+/ remains available for Select All.
+    keys = ("<Control-a>", "<Control-Lock-A>")
+    root.event_delete("<<LineStart>>", *keys)
+    root.event_add("<<SelectAll>>", *keys)
+
+    def bind_paste(widget):
+        # ttk.Entry already replaces the selection. Keep middle-click paste
+        # and the X11 primary selection separate from the clipboard.
+        if widget.winfo_class() in ("Text", "Entry"):
+            widget.bind("<<Paste>>", paste_selection)
+        for child in widget.winfo_children():
+            bind_paste(child)
+
+    bind_paste(root)
+
+
+def paste_selection(event):
+    widget = event.widget
+    multiline = isinstance(widget, tk.Text)
+    selected = widget.tag_ranges("sel") if multiline else widget.selection_present()
+    if not selected or widget["state"] != "normal":
+        return
+    try:
+        value = widget.clipboard_get()
+    except tk.TclError:
+        return "break"
+    if not value or "\0" in value:
+        return "break"
+    if multiline:
+        widget.edit_separator()
+        widget.mark_set("insert", "sel.first")
+        widget.replace("sel.first", "sel.last", value.replace("\r\n", "\n"))
+        widget.edit_separator()
+        widget.see("insert")
+    else:
+        widget.icursor("sel.first")
+        widget.delete("sel.first", "sel.last")
+        widget.insert("insert", value)
+    return "break"
+
+
 def manage_switcher(root, window):
     """Let editor dialogs take precedence over the always-on-top switcher."""
     window.attributes("-type", "utility")

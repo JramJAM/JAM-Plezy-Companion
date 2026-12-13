@@ -285,6 +285,22 @@ class EditorTests(unittest.TestCase):
             show.assert_called_once()
             minimize.assert_called_once()
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "X11 playback hints")
+    def test_x11_hint_does_not_hide_live_switching_status(self):
+        e = self.editor
+        e.pids = {42}
+        with patch.dict(os.environ, XDG_SESSION_TYPE="x11"):
+            e.update_status()
+            self.assertIn("Live switching is off", e.connection["text"])
+            e.document["active"] = self.store.disk["active"] = e.player.line
+            e.live_status = ("partial", ("vo",))
+            e.update_status()
+            self.assertIn("partially applied", e.connection["text"])
+            self.assertIn("vo", e.status["text"])
+            e.live_status = ("waiting", ())
+            e.update_status()
+            self.assertIn("Wayland", e.status["text"])
+
     def test_launch_guard_failed_poll_recovery_and_monitor_bounds(self):
         e = self.editor
         with patch("editor.launch") as launch:

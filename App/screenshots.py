@@ -21,6 +21,11 @@ def watch_settings(host, folder):
     host = host.strip().lower().removesuffix(":")
     if os.name == "nt":
         folder = folder.strip().strip('"')
+    elif folder.startswith("~/"):
+        try:
+            folder = str(Path(folder).expanduser())
+        except RuntimeError as error:
+            raise ValueError("Use Browse to choose your screenshot folder.") from error
     if len(host) > 253 or not _DEVICE.fullmatch(host):
         raise ValueError("Enter a valid Tailscale hostname.")
     # Do not probe remote drives from Tk. The worker checks access and directory type.
