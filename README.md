@@ -2,7 +2,11 @@
 
 ## Overview
 
-JAM Plezy Companion is an independent Windows add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). Compare picture settings while watching a video, save a group of settings as a **preset**, choose a favorite for each series and adjust subtitle size and position. **TailShots** can send new screenshots to another device you own.
+JAM Plezy Companion lets you edit `mpv.conf` and adjust subtitle size and position **in real time while you watch**. You can **save different settings for each show**. With live switching enabled, Companion automatically applies your saved settings whenever it recognizes another episode of the same series.
+
+For example, if you notice bands of color in a dark scene, turn on **Deband** and compare the picture while the scene plays. Save those picture settings as a **preset** for that show and give it larger subtitles. Other shows can keep their own settings.
+
+JAM Plezy Companion is an independent Windows add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). It also includes **TailShots** for sending new screenshots to another device you own.
 
 **Plezy and Companion are separate downloads.** If you already have Plezy, skip to the second download.
 
@@ -69,10 +73,13 @@ Click once to edit a preset. Choose **New preset** to start from scratch or **Du
 
 ### Per-Show Settings
 
-1. With live switching on, play an episode. Wait for the series name in the playback bar. Companion uses Plezy’s local episode information to identify a series.
-2. Leave **Global Override** off in **Conf Edit**. Select a preset with a double-click, a favorite or the A/B toggle. Companion remembers that choice across episodes and seasons.
-3. Choose a **Default Preset** for other videos and for when playback ends. **No default** keeps the current selection.
-4. Open **Per-Show Settings** at the bottom right. Search for a series and select its row. Save or clear its preset and subtitles separately, even when another series is playing. Return to another module to see the playback bar again.
+1. With [live switching enabled](#getting-started), play an episode and wait for the series name in the playback bar. Companion uses Plezy’s local episode information to identify the show.
+2. In **Conf Edit**, leave **Global Override** off. To try changes just for this show, select a preset, click **Duplicate** and give the copy a new name. Edit `mpv.conf` and click **Use preset** to see the effect on the current scene. Some options require reopening the video.
+3. In **Subtitles**, leave its **Global Override** off too. Adjust **Dialogue size** and position, then click **Apply to this show** to see the change and save it for the series.
+
+Companion remembers both choices across episodes and seasons. To switch to another saved preset, double-click it, choose a favorite or use the A/B toggle. Choose a **Default Preset** for other videos and for when playback ends. **No default** keeps the current selection.
+
+To edit a different show, open **Per-Show Settings** at the bottom right. Search for a series and select its row. Save or clear its preset and subtitles separately, even when another series is playing. Return to another module to see the playback bar again.
 
 ![Searchable list of sample series with separate preset and subtitle controls](docs/screenshots/shows.png)
 
