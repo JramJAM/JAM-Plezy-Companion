@@ -1,4 +1,4 @@
-"""JAM Plezy Companion for Windows."""
+"""JAM Plezy Companion for Windows and Linux."""
 
 from concurrent.futures import ThreadPoolExecutor
 import copy
@@ -10,7 +10,7 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
-from appearance import Appearance, WindowsAppearanceNotifications
+from appearance import Appearance, AppearanceNotifications
 import theme_dialogs as messagebox
 from theme_library import SYSTEM
 from theme_picker import ThemePicker
@@ -23,8 +23,8 @@ from presets import (
     FAVORITE_COUNT, Store,
     new_preset, option_lines, preset_reference, preset_row, text_key, update_options,
 )
-from windows import (
-    MOD_CONTROL, MOD_SHIFT, VK_F1,
+from desktop import (
+    MOD_CONTROL, MOD_SHIFT, WINDOWS, favorite_key,
     KeyboardShortcut, PresetHotkeys, close_handle, launch, plezy_pids, request_close, restore_window, single_instance,
 )
 
@@ -82,7 +82,7 @@ class Editor:
         self.theme_picker = None
         self.appearance_job = None
         self.build()
-        self.appearance_notifications = WindowsAppearanceNotifications(root, self.apply_appearance)
+        self.appearance_notifications = AppearanceNotifications(root, self.apply_appearance)
         self.show(self.active_index())
         self.tick_job = self.root.after_idle(self.startup)
         self.appearance_job = root.after(750, self.refresh_appearance)
@@ -144,7 +144,7 @@ class Editor:
         if event.type in (tk.EventType.Leave, tk.EventType.FocusOut):
             text = ""
         elif self.appearance.resources.high_contrast:
-            text = "Windows high contrast is active"
+            text = "High contrast is active"
         elif self.appearance.theme_id:
             text = "Right-click to restore System Default"
         else:
@@ -161,7 +161,7 @@ class Editor:
     def build(self):
         root = self.root
         root.title(APP_NAME)
-        restore_window(root, self.store.local.get("window"))
+        restore_window(root, self.store.local.get("window"), self.appearance.resources.scale)
         self.appearance.configure(root, bg=self.colors.bg)
         self.appearance.configure_styles()
         self.viewport = Viewport(root, self.appearance)
@@ -205,6 +205,8 @@ class Editor:
         self.launch_button.pack(fill="x", pady=(0, 6))
         self.launch_vars = {}
         for option, label in LAUNCH_OPTIONS.items():
+            if not WINDOWS:
+                label = label.replace(APP_NAME, "this app")
             value = self.launch_vars[option] = tk.BooleanVar(root, value=self.store.launch_options.get(option, False))
             ttk.Checkbutton(launch_panel, text=label.replace(" when ", "\nwhen "), variable=value, style="Sidebar.TCheckbutton",
                             command=lambda option=option: self.save_launch_option(option)).pack(anchor="w", pady=1)
@@ -704,13 +706,13 @@ class Editor:
         if (not self.fixture and self.shortcut_video_active and self.pids
                 and (self.switcher is None or self.switcher.key_recorder is None)):
             if self.store.shortcuts_enabled:
-                requested.update({slot: (MOD_CONTROL | MOD_SHIFT, VK_F1 + slot - 1) for slot in self.favorite_rows})
+                requested.update({slot: (MOD_CONTROL | MOD_SHIFT, favorite_key(slot)) for slot in self.favorite_rows})
             key = self.comparison_shortcut
             if key and self.comparison_target(None):
                 requested[COMPARISON_HOTKEY] = (key.modifiers, key.key)
         try:
             if requested and self.hotkeys is None:
-                self.hotkeys = PresetHotkeys(self.root.winfo_id())
+                self.hotkeys = PresetHotkeys(self.root.winfo_id() if WINDOWS else self.root)
             self.unavailable_shortcuts = self.hotkeys.update(requested) if self.hotkeys else set()
         except OSError:
             self.unavailable_shortcuts = set(requested)
@@ -1075,7 +1077,11 @@ class Editor:
     def apply_launch_options(self):
         options = self.store.launch_options
         if options.get("start_tailshots"):
-            self.screenshots.start_watching(automatic=True)
+            if WINDOWS or self.fixture or self.executable.matches_profile(self.pids):
+                self.screenshots.start_watching(automatic=True)
+            else:
+                self.screenshots.set_status("Could not match the running player to this profile. "
+                                            "Check the folder before starting manually.", "warn")
         if options.get("open_switcher"):
             self.open_switcher()
         if options.get("minimize_editor") and self.root.state() != "iconic":
@@ -1090,15 +1096,18 @@ class Editor:
             if self.restart_deadline is not None or (automatic and self.pids):
                 return
             if not self.executable.is_file():
-                raise OSError("Plezy.exe could not be found in its default installation folder.")
+                raise OSError("Plezy.exe could not be found in its default installation folder." if WINDOWS
+                              else "Install Plezy or set JAM_PLEZY_EXECUTABLE to its launcher. See the manual.")
             if self.pids:
                 targets = frozenset(self.pids)
-                if messagebox.askyesno("Restart Plezy", "Restart Plezy now? Any current playback will close.",
-                                       parent=parent):
+                question = ("Restart Plezy now? Any current playback will close." if WINDOWS else
+                            "Restart Plezy? After choosing Yes, close Plezy yourself within one minute. "
+                            "Companion will save queued changes and reopen Plezy.")
+                if messagebox.askyesno("Restart Plezy", question, parent=parent):
                     if targets != self.find_plezy() or self.restart_deadline is not None:
                         raise OSError("The player changed. Check playback and try again.")
                     request_close(targets)
-                    self.restart_deadline = time.monotonic() + 12
+                    self.restart_deadline = time.monotonic() + (12 if WINDOWS else 60)
                 return
             self.flush()
             if self.store.pending:
@@ -1181,10 +1190,13 @@ class Editor:
         if self.error:
             status = self.error
         elif self.restart_deadline is not None:
-            status = "Restarting Plezy"
+            status = "Restarting Plezy" if WINDOWS else "Close Plezy now to complete the restart"
         elif enabled != configured:
             status = "Live switching setup pending"
             detail = "Use Launch Plezy to restart once and apply this change."
+        elif not WINDOWS and os.environ.get("XDG_SESSION_TYPE") == "x11" and self.pids and state != "live":
+            status = "Plezy is open"
+            detail = "Plezy 2.26 needs Wayland for video. You can still edit and save presets here."
         elif not self.pids:
             status = "Plezy is closed"
             detail = "Presets are saved to Plezy." if not pending else "Waiting to save presets to Plezy."
@@ -1328,13 +1340,13 @@ class Editor:
 
 
 def main():
-    root = tk.Tk()
+    root = tk.Tk() if WINDOWS else tk.Tk(className="JamPlezyCompanion")
     root.withdraw()
     instance = None
     try:
         fixture = sys.argv[1:2] == ["--fixture"]
         if len(sys.argv) > 1 and not fixture:
-            raise ValueError("Unrecognized launch options. Open JAM Plezy Companion.cmd directly.")
+            raise ValueError("Unrecognized launch options. Open the JAM Plezy Companion launcher directly.")
         if fixture:
             if len(sys.argv) != 4:
                 raise ValueError("Provide separate test preferences and journal paths.")
@@ -1343,6 +1355,14 @@ def main():
                 raise ValueError("Use different files for the test preferences and journal.")
             exe = None
             find_plezy = set
+        elif not WINDOWS:
+            from linux_player import discover
+            profile = discover(root)
+            if profile is None:
+                root.destroy()
+                return
+            preferences, journal, exe = profile
+            find_plezy = plezy_pids
         else:
             local = Path(os.environ["LOCALAPPDATA"])
             preferences = Path(os.environ["APPDATA"]) / "com.edde746" / "Plezy" / "shared_preferences.json"
@@ -1359,6 +1379,10 @@ def main():
         store = Store(preferences, journal, find_plezy)
         editor = Editor(root, store, exe, fixture=fixture)
 
+        if not WINDOWS and not fixture:
+            from linux_desktop import listen
+            listen(instance, editor)
+
         def report_error(kind, _error, _traceback):
             editor.error = f"Unexpected {kind.__name__}. Check your changes before retrying."
             editor.appearance.configure_status(editor.connection, editor.error, "error", panel=True)
@@ -1368,11 +1392,11 @@ def main():
         root.mainloop()
     except (OSError, ValueError, KeyError, tk.TclError) as error:
         if isinstance(error, FileNotFoundError):
-            detail = "Open Plezy once under this Windows account, then close it and try again."
+            detail = "Open Plezy once under this account, then close it and try again."
         elif isinstance(error, ValueError):
             detail = str(error)
         else:
-            detail = "Check access to your Windows profile, Python with Tk, and the extracted App folder."
+            detail = "Check access to your profile, Python with Tk, and the extracted App folder."
         messagebox.showerror(APP_NAME, detail, parent=root)
         root.destroy()
     finally:

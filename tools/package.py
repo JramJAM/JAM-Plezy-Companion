@@ -1,12 +1,14 @@
-"""Assemble the Windows ZIP from a reviewed Git revision. Never publish or change refs."""
+"""Assemble the Windows ZIP or Linux tar.gz from a reviewed Git revision. Never publish or change refs."""
 import argparse
 from datetime import date
+import gzip
 import hashlib
 from io import BytesIO
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,11 +17,18 @@ from git_privacy import SCREENSHOTS, PRIVATE_TEXT
 
 NAME = "JAM Plezy Companion"
 LAUNCHER = NAME + ".cmd"
-RUNTIME = (
+COMMON = (
+    "desktop.py", "modern-color-schemes.json",
     "appearance.py", "editor.py", "live.py", "presets.py", "screenshots.py",
     "settings_validation.py", "show_library.py", "shows.py", "switcher.py",
     "theme_dialogs.py", "theme_library.py", "theme_picker.py", "viewport.py",
-    "windows.py", "modern-color-schemes.json", "TailShotsDeletion.cs", "Watch-PlezyScreenshots.ps1",
+)
+RUNTIME = COMMON + (
+    "windows.py", "windows_appearance.py", "TailShotsDeletion.cs", "Watch-PlezyScreenshots.ps1",
+)
+LINUX = COMMON + (
+    "linux_appearance.py", "linux_desktop.py", "linux_player.py", "linux_start.py",
+    "linux_tailshots.py", "jam-plezy-companion.svg",
 )
 
 
@@ -27,7 +36,7 @@ def git(*args):
     return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=ROOT, timeout=30)
 
 
-def collect(tree):
+def collect(tree, linux=False):
     def read(path):
         data = git("cat-file", "blob", f"{tree}:{path}")
         if path in SCREENSHOTS:
@@ -47,17 +56,51 @@ def collect(tree):
     images = re.findall(r"!\[[^]]*\]\(([^)]+)\)", manual.decode("utf-8"))
     if not images or set(images) != set(SCREENSHOTS):
         raise ValueError("The manual and reviewed screenshot list differ.")
-    files = {LAUNCHER: read(LAUNCHER), "App/README.md": manual}
-    for name in RUNTIME:
+    launcher = NAME + ".sh" if linux else LAUNCHER
+    files = {launcher: read(launcher), "App/README.md": manual}
+    for name in (LINUX if linux else RUNTIME):
         files["App/" + name] = read("App/" + name)
     for path in sorted(SCREENSHOTS):
         files["App/" + path] = read(path)
     return {NAME + "/" + key: value for key, value in files.items()}
 
 
-def build(revision, destination):
+def build(revision, destination, linux=False):
     tree = git("rev-parse", "--verify", "--end-of-options", revision + "^{tree}").decode().strip()
-    files = collect(tree)
+    files = collect(tree, linux)
+    buffer = linux_archive(files) if linux else windows_archive(files)
+    destination.mkdir(parents=True, exist_ok=True)
+    suffix = "-Linux.tar.gz" if linux else ".zip"
+    path = destination / f"{NAME}-{date.today():%Y%m%d}{suffix}"
+    with path.open("xb") as out:
+        out.write(buffer.getvalue())
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != hashlib.sha256(buffer.getvalue()).hexdigest():
+        raise OSError("The written archive failed the checksum check.")
+    print(f"{path.name}  {len(files)} files  tree {tree}  SHA256 {digest}")
+    return path
+
+
+def linux_archive(files):
+    buffer = BytesIO()
+    with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as compressed:
+        with tarfile.open(mode="w", fileobj=compressed) as archive:
+            for path, data in sorted(files.items()):
+                entry = tarfile.TarInfo(path)
+                entry.mode = 0o755 if path.endswith(".sh") else 0o644
+                entry.size = len(data)
+                archive.addfile(entry, BytesIO(data))
+    buffer.seek(0)
+    with tarfile.open(mode="r:gz", fileobj=buffer) as archive:
+        if (archive.getnames() != sorted(files)
+                or any(not item.isfile() or archive.extractfile(item).read() != files[item.name]
+                       or item.mode != (0o755 if item.name.endswith(".sh") else 0o644)
+                       for item in archive)):
+            raise ValueError("Linux archive validation failed.")
+    return buffer
+
+
+def windows_archive(files):
     buffer = BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for path, data in sorted(files.items()):
@@ -69,20 +112,13 @@ def build(revision, destination):
         if (archive.testzip() or sorted(archive.namelist()) != sorted(files)
                 or any(archive.read(name) != data for name, data in files.items())):
             raise ValueError("Archive validation failed.")
-    destination.mkdir(parents=True, exist_ok=True)
-    path = destination / f"{NAME}-{date.today():%Y%m%d}.zip"
-    with path.open("xb") as out:
-        out.write(buffer.getvalue())
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != hashlib.sha256(buffer.getvalue()).hexdigest():
-        raise OSError("The written archive failed the checksum check.")
-    print(f"{path.name}  {len(files)} files  tree {tree}  SHA256 {digest}")
-    return path
+    return buffer
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--linux", action="store_true", help="Build the native Linux tar.gz")
     parser.add_argument("--revision", default="HEAD", help="Reviewed commit or a staged tree for pre-commit checks")
     parser.add_argument("--output", type=Path, default=ROOT / "dist", help="Use a fresh folder for a replacement")
     args = parser.parse_args()
-    build(args.revision, args.output)
+    build(args.revision, args.output, args.linux)

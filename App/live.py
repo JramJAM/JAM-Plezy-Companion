@@ -1,15 +1,23 @@
-"""Apply presets to Plezy's embedded MPV player over its local named pipe."""
+"""Apply presets to Plezy's embedded MPV player over local IPC."""
 
 import hashlib
+import sys
 
 from presets import option_lines
 from shows import ShowDetector, media_locator
-from windows import MpvError, Pipe
+if sys.platform == "win32":
+    from windows import MpvError, Pipe
+else:
+    from linux_player import MpvError, Pipe, check_socket_directory, socket_name
 
 
 IPC_OPTION = "input-ipc-server"
 MANAGED_OPTIONS = {IPC_OPTION, "input-ipc-client"}
 PLEZY_PROPERTIES = {"hdr-enabled", "hdr-tone-mapping"}
+if sys.platform.startswith("linux"):
+    # Plezy owns the embedded video plane and keeps a separate HDR cache.
+    PLEZY_PROPERTIES.update({"vo", "gpu-context", "gpu-api", "target-trc", "target-prim",
+                             "target-peak", "tone-mapping"})
 # These options have Plezy-controlled defaults. Without a captured value,
 # resetting them to libmpv defaults could override Plezy's own settings.
 PLEZY_DEFAULTS = {
@@ -34,8 +42,11 @@ def live_options(text):
 
 class LivePlayer:
     def __init__(self, preferences):
-        suffix = hashlib.sha256(str(preferences).lower().encode("utf-8")).hexdigest()[:24]
-        self.name = "\\\\.\\pipe\\PlezyPresetEditor-" + suffix
+        if sys.platform == "win32":
+            suffix = hashlib.sha256(str(preferences).lower().encode("utf-8")).hexdigest()[:24]
+            self.name = "\\\\.\\pipe\\PlezyPresetEditor-" + suffix
+        else:
+            self.name = socket_name(preferences)
         self.line = IPC_OPTION + "=" + self.name
         self.pipe = None
         self.applied = {}
@@ -99,6 +110,8 @@ class LivePlayer:
             return text
         if IPC_OPTION in option_lines(text):
             raise ValueError("This configuration already defines input-ipc-server. Remove that line to use Live playback.")
+        if sys.platform.startswith("linux"):
+            check_socket_directory(self.name)
         return (text + "\n" if text else "") + self.line
 
     def disconnect(self):
@@ -167,6 +180,11 @@ class LivePlayer:
             self.applied, self.baseline = state["applied"], state["baseline"]
         else:
             self.applied, self.baseline = live_options(startup), {}
+        if sys.platform.startswith("linux"):
+            # Plezy skips these even at startup. Report them as unapplied
+            # instead of assuming a matching configuration is active.
+            for key in PLEZY_PROPERTIES:
+                self.applied.pop(key, None)
 
     def restore_value(self, key):
         if key in self.baseline:

@@ -5,9 +5,9 @@ from tkinter import ttk
 from presets import MAX_SWITCHER_OPACITY, MIN_SWITCHER_OPACITY
 import theme_dialogs as messagebox
 from viewport import Viewport
-from windows import (
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MODIFIER_KEYS, RESERVED_HOTKEYS,
-    KeyboardShortcut, get_key_state,
+from desktop import (
+    MODIFIER_KEYS, RESERVED_HOTKEYS, SHORTCUT_SCOPE, WINDOWS,
+    KeyboardShortcut, recorded_key,
 )
 
 
@@ -24,7 +24,7 @@ class ComparisonKeyRecorder:
         self.listening = True
         self.window = window = self.appearance.make(tk.Toplevel, switcher.window, bg=self.colors.bg)
         window.withdraw()
-        window.title(f"A/B global key · {switcher.editor.root.title()}")
+        window.title(f"A/B {SHORTCUT_SCOPE.lower()} key · {switcher.editor.root.title()}")
         window.transient(switcher.window)
         window.resizable(False, False)
         window.protocol("WM_DELETE_WINDOW", lambda: switcher.finish_key_recorder(False))
@@ -52,7 +52,7 @@ class ComparisonKeyRecorder:
         actions = self.appearance.make(tk.Frame, area, bg=self.colors.bg)
         actions.pack(fill="x")
         off = ttk.Button(actions, text="Turn off", command=lambda: switcher.finish_key_recorder(True))
-        off.pack(side="left")
+        off.pack(side="left", padx=(0, 6))
         if current is None:
             off.state(["disabled"])
         self.save = ttk.Button(actions, text="Save key", style="Accent.TButton", state="disabled",
@@ -85,15 +85,9 @@ class ComparisonKeyRecorder:
                 and not event.state & (0x4 | 0x20000)):
             self.modifier = None
             return None
-        key = event.keycode
-        if not 0 < key < 0xFF or key in (0xE5, 0xE7):  # IME processing and Unicode injection
+        key, modifiers = recorded_key(event)
+        if key is None:
             return "break"
-        # Tk reports Shift, Ctrl and Alt as they were when the event was generated.
-        modifiers = (MOD_SHIFT if event.state & 0x1 else 0) | (MOD_CONTROL if event.state & 0x4 else 0)
-        if event.state & 0x20000:
-            modifiers |= MOD_ALT
-        if get_key_state(0x5B) < 0 or get_key_state(0x5C) < 0:
-            modifiers |= MOD_WIN
         if modifier := MODIFIER_KEYS.get(key):
             self.modifier = KeyboardShortcut(key, modifier) if not modifiers & ~modifier else None
         else:
@@ -102,7 +96,7 @@ class ComparisonKeyRecorder:
         return "break"
 
     def release(self, event):
-        if self.listening and self.modifier and self.modifier.key == event.keycode:
+        if self.listening and self.modifier and self.modifier.key == recorded_key(event)[0]:
             self.capture(self.modifier)
             self.modifier = None
             return "break"
@@ -110,7 +104,7 @@ class ComparisonKeyRecorder:
 
     def capture(self, key):
         if key.key in RESERVED_HOTKEYS:
-            self.appearance.configure(self.hint, text=f"Windows reserves {key.label}. Press a different key.", fg=self.colors.warn)
+            self.appearance.configure(self.hint, text=f"{key.label} is reserved. Press a different key.", fg=self.colors.warn)
             return
         self.candidate = key
         self.listening = False
@@ -132,7 +126,11 @@ class FloatingSwitcher:
         self.window = window = self.appearance.make(tk.Toplevel, editor.root, bg=self.colors.bg)
         window.withdraw()
         window.title(f"Preset switcher · {editor.root.title()}")
-        window.attributes("-topmost", True, "-toolwindow", True)
+        window.attributes("-topmost", True)
+        if WINDOWS:
+            window.attributes("-toolwindow", True)
+        else:
+            window.attributes("-type", "utility")
         window.resizable(False, False)
         window.protocol("WM_DELETE_WINDOW", self.hide)
         width = round(window.winfo_fpixels("3.3i"))
@@ -183,8 +181,14 @@ class FloatingSwitcher:
         editor.global_override_checkbox(container, "Subtitle Global Override").grid(sticky="w")
         footer = self.appearance.make(tk.Frame, container, bg=self.colors.bg)
         footer.grid(sticky="ew", pady=(9, 0))
+        if not WINDOWS:
+            help_text = editor.label(container, "Keys work in Companion during playback. For system-wide keys, "
+                                     "assign launcher commands in Keyboard Settings. See the manual.",
+                                     color=self.colors.muted, size=9)
+            help_text.configure(wraplength=inner_width, justify="left")
+            help_text.grid(sticky="ew", pady=(4, 0))
         self.shortcut_var = tk.BooleanVar(window)
-        ttk.Checkbutton(footer, text="Global shortcuts", variable=self.shortcut_var,
+        ttk.Checkbutton(footer, text=f"{SHORTCUT_SCOPE} shortcuts", variable=self.shortcut_var,
                         command=lambda: editor.set_shortcuts(self.shortcut_var.get()),
                         style="App.TCheckbutton").pack(side="left")
         editor.label(footer, "Opacity", color=self.colors.muted, size=9).pack(side="left", padx=(8, 3), anchor="e")
@@ -296,7 +300,7 @@ class FloatingSwitcher:
         actions.grid(row=3, columnspan=2, sticky="ew", pady=(6, 0))
         self.compare_button = ttk.Button(actions, style="Accent.TButton", command=editor.toggle_comparison, width=12)
         self.compare_button.pack(side="left")
-        self.key_button = ttk.Button(actions, text="Global key…", command=self.open_key_recorder)
+        self.key_button = ttk.Button(actions, text=f"{SHORTCUT_SCOPE} key…", command=self.open_key_recorder)
         self.key_button.pack(side="right")
         self.key_label = editor.label(body, "", bg=self.colors.panel, color=self.colors.muted, size=9)
         self.key_label.configure(wraplength=width - 20, justify="left")
@@ -322,7 +326,7 @@ class FloatingSwitcher:
             if picker.current() != index:
                 picker.current(index)
         if key:
-            self.key_label.configure(text="Global key  ·  " + key.label)
+            self.key_label.configure(text=f"{SHORTCUT_SCOPE} key  ·  " + key.label)
             self.key_label.grid(row=4, columnspan=2, sticky="ew", pady=(4, 0))
         else:
             self.key_label.grid_remove()
@@ -393,6 +397,8 @@ class FloatingSwitcher:
                 button.grid(row=slot, column=0, sticky="ew", pady=2)
                 hint = self.editor.label(self.favorites, "", color=self.colors.muted, size=9)
                 self.buttons[slot] = button, hint
+            if not WINDOWS and self.editor.hotkeys:
+                self.editor.hotkeys.attach(self.window)
         for slot, (button, hint) in self.buttons.items():
             text = ("✓  " if slot == active else "") + slots[slot]
             button.configure(text=text, style="Accent.TButton" if slot == active else "TButton")

@@ -1,0 +1,194 @@
+"""Tk shortcuts and explicit desktop commands without system-wide key monitoring."""
+from dataclasses import dataclass
+import errno
+import hashlib
+import os
+import socket
+import struct
+import tkinter as tk
+
+
+def nearest_area(areas, rect):
+    x, y, right, bottom = rect
+
+    def distance(area):
+        left, top, r, b = area
+        dx = min(r, right) - max(left, x)
+        dy = min(b, bottom) - max(top, y)
+        return -max(0, dx) * max(0, dy), min(0, dx)**2 + min(0, dy)**2
+
+    return min(areas, key=distance)
+
+
+def work_area(window, rect=None):
+    if rect is None:
+        x, y = window.winfo_rootx(), window.winfo_rooty()
+        rect = x, y, x + window.winfo_width(), y + window.winfo_height()
+    screen = (0, 0, window.winfo_screenwidth(), window.winfo_screenheight())
+    try:
+        import gi
+        gi.require_version("Gdk", "3.0")
+        from gi.repository import Gdk
+        display = Gdk.Display.get_default()
+        areas = []
+        for index in range(display.get_n_monitors()):
+            monitor = display.get_monitor(index)
+            bounds = monitor.get_workarea()
+            scale = monitor.get_scale_factor()
+            area = tuple(n * scale for n in (bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height))
+            if 0 <= area[0] < area[2] <= screen[2] and 0 <= area[1] < area[3] <= screen[3]:
+                areas.append(area)
+        if areas:
+            return nearest_area(areas, rect)
+    except (ImportError, ValueError, AttributeError, RuntimeError):
+        pass
+    return screen
+
+
+MOD_SHIFT, MOD_CONTROL, MOD_ALT, MOD_SUPER = 1, 4, 8, 64
+MODIFIERS = {MOD_CONTROL: "Ctrl", MOD_SHIFT: "Shift", MOD_ALT: "Alt", MOD_SUPER: "Super"}
+MODIFIER_KEYS = {name + suffix: mask for name, mask in (
+    ("Shift", MOD_SHIFT), ("Control", MOD_CONTROL), ("Alt", MOD_ALT), ("Super", MOD_SUPER)
+) for suffix in ("_L", "_R")}
+RESERVED_HOTKEYS = set(MODIFIER_KEYS) | {"Caps_Lock", "Num_Lock", "ISO_Level3_Shift"}
+
+
+def favorite_key(slot):
+    return f"F{slot}"
+
+
+def recorded_key(event):
+    key = event.keysym
+    if key in ("??", "NoSymbol", ""):
+        return None, 0
+    if key == "ISO_Left_Tab":
+        key = "Tab"
+    if len(key) == 1:
+        key = key.upper()
+    return key, event.state & sum(MODIFIERS)
+
+
+@dataclass(frozen=True)
+class KeyboardShortcut:
+    key: str
+    modifiers: int = 0
+
+    @classmethod
+    def from_saved(cls, value):
+        if isinstance(value, dict):
+            key, modifiers = value.get("keysym"), value.get("modifiers")
+            if (isinstance(key, str) and 0 < len(key) <= 64 and key.isprintable()
+                    and type(modifiers) is int and not modifiers & ~sum(MODIFIERS)
+                    and key not in RESERVED_HOTKEYS):
+                return cls(key, modifiers)
+        return None
+
+    def saved(self):
+        return {"keysym": self.key, "modifiers": self.modifiers}
+
+    @property
+    def label(self):
+        return "+".join([name for bit, name in MODIFIERS.items() if self.modifiers & bit] + [self.key])
+
+
+class PresetHotkeys:
+    def __init__(self, root):
+        self.root = root
+        self.requested = {}
+        self.events = []
+        self.registered = set()
+        self.binding = root.bind_class("JamPlayback", "<KeyPress>", self.press)
+
+    def update(self, requested):
+        if self.requested != requested:
+            self.events.clear()
+            self.requested = requested.copy()
+            self.registered = set()
+            seen = set()
+            for slot, key in requested.items():
+                if key not in seen:
+                    self.registered.add(slot)
+                    seen.add(key)
+            if requested:
+                self.attach(self.root)
+        return requested.keys() - self.registered
+
+    @staticmethod
+    def add_binding(widget):
+        # Handle the shortcut before class bindings can edit a field.
+        if "JamPlayback" not in widget.bindtags():
+            widget.bindtags(("JamPlayback", *widget.bindtags()))
+
+    def attach(self, widget):
+        self.add_binding(widget)
+        for child in widget.winfo_children():
+            self.attach(child)
+
+    def press(self, event):
+        if self.root.grab_current() is not None:
+            return
+        key, modifiers = recorded_key(event)
+        for slot in self.registered:
+            if self.requested[slot] == (modifiers, key):
+                self.events.append(slot)
+                return "break"
+
+    def take_events(self):
+        events, self.events = self.events, []
+        return events
+
+    def close(self):
+        self.update({})
+        self.root.unbind_class("JamPlayback", "<KeyPress>")
+        self.root.deletecommand(self.binding)
+
+
+def address(fixture=None):
+    # Linux abstract namespace releases the name on exit, even after a crash.
+    suffix = "" if fixture is None else "-" + hashlib.sha256(os.fsencode(fixture)).hexdigest()
+    return f"\0jam-plezy-{os.getuid()}{suffix}"
+
+
+def single_instance(fixture=None):
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    try:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
+        server.setblocking(False)
+        server.bind(address(fixture))
+    except OSError as error:
+        server.close()
+        if error.errno == errno.EADDRINUSE:
+            return None
+        raise
+    return server
+
+
+def close_handle(server):
+    server.close()
+
+
+def send_shortcut(slot):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+        client.settimeout(.25)
+        client.sendto(bytes([slot]), address())
+
+
+def listen(server, editor):
+    """Route custom GNOME shortcuts through the same active-video checks."""
+    def receive(*_):
+        size = struct.calcsize("3i")
+        try:
+            data, fields, flags, _ = server.recvmsg(1, socket.CMSG_SPACE(size))
+        except BlockingIOError:
+            return
+        if flags or len(data) != 1 or not editor.hotkeys:
+            return
+        for level, kind, payload in fields:
+            if level == socket.SOL_SOCKET and kind == socket.SCM_CREDENTIALS:
+                _, uid, _ = struct.unpack("3i", payload)
+                if uid == os.getuid() and data[0] in editor.hotkeys.registered and not editor.root.grab_current():
+                    editor.hotkeys.events.append(data[0])
+
+    editor.root.tk.createfilehandler(server, tk.READABLE, receive)
+    editor.root.bind("<Destroy>", lambda event: editor.root.tk.deletefilehandler(server)
+                     if event.widget is editor.root and server.fileno() >= 0 else None, add="+")

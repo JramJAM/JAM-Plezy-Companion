@@ -1,22 +1,19 @@
-"""Apply Windows resources or a bundled theme to Tk widgets and DWM frames."""
-import ctypes as c
-from ctypes import wintypes as w
+"""Apply desktop resources or a bundled theme to Tk widgets."""
 from dataclasses import dataclass, replace
-import uuid
+import sys
 import weakref
-import winreg
 import tkinter as tk
 from tkinter import font, ttk
 
 from theme_library import TOKENS, load_themes
 
+if sys.platform == "win32":
+    import windows_appearance as desktop_style
+else:
+    import linux_appearance as desktop_style
 
-def setting(path, name, default):
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Software\\Microsoft\\" + path) as key:
-            return winreg.QueryValueEx(key, name)[0]
-    except OSError:
-        return default
+AppearanceNotifications = desktop_style.AppearanceNotifications
+read_resources = desktop_style.read_resources
 
 
 def rgb(value):
@@ -43,94 +40,6 @@ def contrast(a, b):
     return (hi + .05) / (lo + .05)
 
 
-class WinRTColors:
-    """Windows.UI.ViewManagement.UISettings.GetColorValue via its public COM ABI."""
-    def __init__(self):
-        self.api = c.windll.combase
-        self.instance = c.c_void_p()
-        self.initialized = self.api.RoInitialize(0) >= 0
-        name = "Windows.UI.ViewManagement.UISettings"
-        string, obj = c.c_void_p(), c.c_void_p()
-        try:
-            if self.api.WindowsCreateString(name, len(name), c.byref(string)) < 0:
-                return
-            if self.api.RoActivateInstance(string, c.byref(obj)) < 0:
-                return
-            iid = c.create_string_buffer(uuid.UUID("03021be4-5254-4781-8194-5168f7d06d7b").bytes_le)
-            self.call(obj, 0, (c.c_void_p, c.POINTER(c.c_void_p)), iid, c.byref(self.instance))
-        finally:
-            if obj: self.call(obj, 2, ())
-            if string: self.api.WindowsDeleteString(string)
-
-    @staticmethod
-    def call(obj, index, types, *args):
-        table = c.cast(obj, c.POINTER(c.POINTER(c.c_void_p))).contents
-        return c.WINFUNCTYPE(c.c_long, c.c_void_p, *types)(table[index])(obj, *args)
-
-    def get(self, role, fallback):
-        rgba = (c.c_ubyte * 4)()
-        if self.instance and self.call(self.instance, 6, (c.c_int, c.c_void_p), role, rgba) >= 0:
-            return rgb(rgba[1:])  # Windows.UI.Color is A,R,G,B.
-        return fallback
-
-    def close(self):
-        if self.instance:
-            self.call(self.instance, 2, ())
-            self.instance = None
-        if self.initialized:
-            self.api.RoUninitialize()
-            self.initialized = False
-
-
-class HighContrast(c.Structure):
-    _fields_ = [("size", w.UINT), ("flags", w.DWORD), ("scheme", w.LPWSTR)]
-
-
-class WindowsAppearanceNotifications:
-    """Coalesce Windows personalization broadcasts on Tk's own UI thread."""
-    callback_type = c.WINFUNCTYPE(c.c_ssize_t, w.HWND, w.UINT, c.c_size_t, c.c_ssize_t,
-                                  c.c_size_t, c.c_size_t)
-
-    def __init__(self, root, refresh):
-        self.root = root
-        self.refresh = refresh
-        self.hwnd = None
-        self.pending = None
-        self.proc = self.callback_type(self.dispatch)
-        self.controls = c.windll.comctl32
-        self.controls.DefSubclassProc.restype = c.c_ssize_t
-        self.controls.DefSubclassProc.argtypes = (w.HWND, w.UINT, c.c_size_t, c.c_ssize_t)
-        root.bind("<Map>", self.attach, add="+")
-
-    def attach(self, event):
-        if event.widget is self.root and not self.hwnd:
-            c.windll.user32.GetAncestor.restype = w.HWND
-            hwnd = w.HWND(c.windll.user32.GetAncestor(w.HWND(self.root.winfo_id()), 2))
-            if hwnd and self.controls.SetWindowSubclass(hwnd, self.proc, 1, 0):
-                self.hwnd = hwnd
-
-    def dispatch(self, hwnd, message, wp, lp, subclass, data):
-        # WM_SYSCOLORCHANGE, WM_SETTINGCHANGE, WM_THEMECHANGED, WM_DWMCOLORIZATIONCOLORCHANGED.
-        if message in (0x15, 0x1a, 0x031a, 0x0320) and self.pending is None:
-            self.pending = self.root.after_idle(self.deliver)
-        if message == 0x82:  # WM_NCDESTROY
-            self.controls.RemoveWindowSubclass(w.HWND(hwnd), self.proc, 1)
-            self.hwnd = None
-        return self.controls.DefSubclassProc(hwnd, message, wp, lp)
-
-    def deliver(self):
-        self.pending = None
-        self.refresh()
-
-    def close(self):
-        if self.hwnd:
-            self.controls.RemoveWindowSubclass(self.hwnd, self.proc, 1)
-            self.hwnd = None
-        if self.pending is not None:
-            self.root.after_cancel(self.pending)
-            self.pending = None
-
-
 @dataclass(frozen=True)
 class Resources:
     dark: bool
@@ -141,30 +50,9 @@ class Resources:
     foreground: str
     accents: tuple
     system: tuple
-
-
-def read_resources(winrt):
-    indices = (5, 8, 15, 18, 13, 14, 17, 16)  # window, text, face, button text, selection, selected text, gray, shadow
-    def system_color(index):
-        value = c.windll.user32.GetSysColor(index)
-        return rgb((value & 255, (value >> 8) & 255, (value >> 16) & 255))
-    system = tuple(map(system_color, indices))
-    hc = HighContrast()
-    hc.size = c.sizeof(hc)
-    c.windll.user32.SystemParametersInfoW(0x42, hc.size, c.byref(hc), 0)
-    personalize = r"Windows\CurrentVersion\Themes\Personalize"
-    bg, fg = winrt.get(0, None), winrt.get(1, None)
-    if bg and fg:
-        dark = luminance(bg) < luminance(fg)
-    else:
-        dark = not setting(personalize, "AppsUseLightTheme", 1)
-        bg, fg = (system[1], system[0]) if dark else system[:2]
-    scale = setting("Accessibility", "TextScaleFactor", 100)
-    if type(scale) is not int or not 100 <= scale <= 400:
-        scale = 100  # Ignore malformed registry values without changing Windows settings.
-    return Resources(dark, bool(hc.flags & 1), bool(setting(personalize, "EnableTransparency", 1)),
-                     scale, bg, fg,
-                     tuple(winrt.get(i, system[4]) for i in (5, 6, 7, 8, 4, 3, 2)), system)
+    family: str = ""
+    fixed_family: str = ""
+    fixed_ratio: float = 1
 
 
 class Color(str):
@@ -182,7 +70,7 @@ class Colors:
             values = {role: theme.roles[token] for role, token in TOKENS.items()}
             values.update(caption=values["text"], row=values["panel"])
         else:
-            values = self.windows_values(resources)
+            values = self.system_values(resources)
         self.overlay_opacity = theme.scrim_opacity if custom and resources.transparent else 0
         for role in ("text", "muted", "accent", "warn", "error", "success", "information"):
             values["panel_" + role] = values["caption"] if resources.high_contrast else values[role]
@@ -213,7 +101,7 @@ class Colors:
             setattr(self, role, Color(role, value))
 
     @staticmethod
-    def windows_values(resources):
+    def system_values(resources):
         bg, text = resources.background, resources.foreground
         window, ink, face, caption, highlight, selected, gray, border = resources.system
         if resources.high_contrast:
@@ -228,9 +116,14 @@ class Colors:
                                                      for surface in (bg, panel, alternate_row))), text)
             button = accents[0]
             button_text = max((bg, text), key=lambda x: contrast(x, button))
+            if button == highlight and contrast(button_text, button) < 4.5 and contrast(selected, button) >= 4.5:
+                button_text = selected
+            muted = blend(bg, text, .76)
+            if contrast(muted, alternate_row) < 4.5:
+                muted = text
             values = dict(bg=panel if resources.dark else bg, sidebar=bg if resources.dark else panel,
                           panel=panel, alternate_row=alternate_row, input=blend(bg, text, .035), text=text,
-                          muted=blend(bg, text, .76), accent=accent, select=button, selected=button_text,
+                          muted=muted, accent=accent, select=button, selected=button_text,
                           button=button, button_text=button_text, border=blend(bg, text, .45),
                           warn=text, disabled=blend(bg, text, .58), hover=button, caption=text)
         strong = values["border"] if contrast(values["border"], values["input"]) >= 3 else values["text"]
@@ -252,7 +145,7 @@ class Colors:
 class Appearance:
     def __init__(self, root, choice=None):
         self.root = root
-        self.winrt = WinRTColors()
+        self.source = desktop_style.AppearanceSource(root)
         self.themes = load_themes()
         self.theme_id = choice if isinstance(choice, str) and choice in self.themes else None
         self.dark_override = None
@@ -309,7 +202,7 @@ class Appearance:
                   lightcolor=[("pressed", colors.pressed_text)], darkcolor=[("pressed", colors.pressed_text)],
                   bordercolor=[("disabled", colors.border), ("focus", colors.focus)],
                   focuscolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
-        style.configure("Mode.TButton", font=("Segoe UI Symbol", round(16 * res.scale / 100)),
+        style.configure("Mode.TButton", font=(desktop_style.SYMBOL_FAMILY, self.source.font_size(16, res.scale)),
                         padding=(6, 2), anchor="center")
         style.configure("Accent.TButton", background=colors.button, foreground=colors.button_text,
                         focuscolor=colors.button_text, lightcolor=colors.button, darkcolor=colors.button,
@@ -425,7 +318,7 @@ class Appearance:
                        bg=getattr(self.colors, token + "_bg") if message else background)
 
     def close(self):
-        self.winrt.close()
+        self.source.close()
 
     def typeface(self, size=10, bold=False, fixed=False, underline=False):
         key = size, bold, fixed, underline
@@ -437,11 +330,14 @@ class Appearance:
     def update_font(self, key, target):
         size, bold, fixed, underline = key
         native = font.nametofont("TkFixedFont" if fixed else "TkMenuFont", root=self.root)
-        target.configure(family=native.actual("family"), size=max(1, round(size * self.resources.scale / 100)),
+        family = self.resources.fixed_family if fixed else self.resources.family
+        if fixed:
+            size *= self.resources.fixed_ratio
+        target.configure(family=family or native.actual("family"), size=self.source.font_size(size, self.resources.scale),
                          weight="bold" if bold else "normal", underline=underline)
 
     def resolve(self):
-        resources = self.system_resources = read_resources(self.winrt)
+        resources = self.system_resources = read_resources(self.source)
         theme = self.themes.get(self.theme_id)
         if theme and not resources.high_contrast:
             return replace(resources, dark=theme.dark), theme
@@ -462,31 +358,19 @@ class Appearance:
         for widget, roles in list(self.bindings.items()):
             if widget.winfo_exists():
                 widget.configure(**{key: getattr(self.colors, role) for key, role in roles.items()})
-        if resources.scale != previous.scale:
+        if (resources.scale != previous.scale or resources.family != previous.family
+                or resources.fixed_family != previous.fixed_family or resources.fixed_ratio != previous.fixed_ratio):
             for key, target in self.fonts.items():
                 self.update_font(key, target)
         return True
 
     def on_map(self, event):
         if isinstance(event.widget, (tk.Tk, tk.Toplevel)):
-            self.frame(event.widget)
-
-    def frame(self, window):
-        # Tk places a native wrapper HWND around the client HWND.
-        get_ancestor = c.windll.user32.GetAncestor
-        get_ancestor.restype = w.HWND
-        hwnd = get_ancestor(w.HWND(window.winfo_id()), 2)
-        if hwnd:
-            dark = w.BOOL(self.resources.dark and not self.resources.high_contrast)
-            c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), 20, c.byref(dark), c.sizeof(dark))
-            # Windows 11 caption and text colors. Release overrides in Windows modes.
-            for attribute, color in ((35, self.colors.sidebar), (36, self.colors.sidebar_text)):
-                value = w.DWORD(int.from_bytes(bytes(channels(color)), "little") if self.theme else 0xffffffff)
-                c.windll.dwmapi.DwmSetWindowAttribute(w.HWND(hwnd), attribute, c.byref(value), c.sizeof(value))
+            desktop_style.frame(self, event.widget)
 
     def refresh_windows(self, node):
         if isinstance(node, (tk.Tk, tk.Toplevel)):
-            self.frame(node)
+            desktop_style.frame(self, node)
             node.event_generate("<<AppearanceChanged>>")
         if isinstance(node, ttk.Combobox):
             popup = str(node) + ".popdown.f.l"

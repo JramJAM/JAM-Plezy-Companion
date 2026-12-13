@@ -1,4 +1,4 @@
-"""Read Plezy's Windows settings and journal changes while it is open."""
+"""Read Plezy's settings and journal changes while it is open."""
 
 import copy
 import json

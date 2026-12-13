@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
-from appearance import Colors, WinRTColors, channels, contrast, read_resources
+from appearance import Colors, desktop_style, channels, contrast, read_resources
 from editor import Editor
 from presets import Store
 import theme_dialogs
@@ -25,11 +25,14 @@ class ThemeTests(unittest.TestCase):
         self.prefs = Path(temp.name) / "prefs.json"
         self.journal = Path(temp.name) / "journal.json"
         self.prefs.write_text("{}")
-        source = WinRTColors()
+        root = None if sys.platform == "win32" else tk.Tk()
+        source = desktop_style.AppearanceSource(root)
         try:
             self.system = replace(read_resources(source), high_contrast=False, transparent=True, scale=100)
         finally:
             source.close()
+            if root:
+                root.destroy()
         provider = patch("appearance.read_resources", return_value=self.system)
         self.windows = provider.start()
         self.addCleanup(provider.stop)
@@ -314,9 +317,18 @@ class ThemeTests(unittest.TestCase):
     def test_themed_confirmation_and_native_fallback(self):
         with self.running_editor() as editor:
             root = editor.root
-            with patch.object(theme_dialogs.messagebox, "askyesno", return_value=True) as native:
+            if sys.platform == "win32":
+                with patch.object(theme_dialogs.messagebox, "askyesno", return_value=True) as native:
+                    self.assertTrue(theme_dialogs.askyesno("Question", "Continue?", parent=root))
+                    native.assert_called_once()
+            else:
+                def accept():
+                    dialog = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel)
+                                  and w.title() == "Question")
+                    dialog.event_generate("<Alt-y>")
+
+                root.after(100, accept)
                 self.assertTrue(theme_dialogs.askyesno("Question", "Continue?", parent=root))
-                native.assert_called_once()
             editor.select_theme(next(iter(editor.appearance.themes)))
             observed = []
 

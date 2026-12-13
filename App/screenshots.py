@@ -1,9 +1,11 @@
 """Controls for the Plezy Taildrop watcher."""
 from collections import deque
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
@@ -17,11 +19,13 @@ _DEVICE = re.compile(rf"{_LABEL}(?:\.{_LABEL})*")
 
 def watch_settings(host, folder):
     host = host.strip().lower().removesuffix(":")
-    folder = folder.strip().strip('"')
+    if os.name == "nt":
+        folder = folder.strip().strip('"')
     if len(host) > 253 or not _DEVICE.fullmatch(host):
         raise ValueError("Enter a valid Tailscale hostname.")
     # Do not probe remote drives from Tk. The worker checks access and directory type.
-    if folder and (not Path(folder).is_absolute() or re.search(r'[\x00-\x1f"<>|*?]', folder)):
+    invalid = r'[\x00-\x1f"<>|*?]' if os.name == "nt" else r"[\x00-\x1f]"
+    if folder and (not Path(folder).is_absolute() or re.search(invalid, folder)):
         raise ValueError("Choose a folder with an absolute path.")
     return host, folder
 
@@ -32,6 +36,8 @@ class Screenshots:
         self.appearance = editor.appearance
         self.store = editor.store
         self.fixture = editor.fixture
+        self.open_plezy = editor.open_plezy
+        self.launch_when_ready = False
         self.process = None
         self.job = None
         self.output = deque(maxlen=256)
@@ -154,29 +160,45 @@ class Screenshots:
         except (OSError, RuntimeError):
             self.set_status("Check your folder and reopen Companion to verify the saved settings.", "error")
             return
-        shell = Path(os.environ.get("SystemRoot", "")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
-        script = Path(__file__).with_name("Watch-PlezyScreenshots.ps1")
-        if not shell.is_absolute() or not script.is_file():
-            self.set_status("Missing watcher files. Extract the whole application and try again.", "error")
-            return
-        args = [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
-                str(script), "-Device", host,
-                "-SettingsFile", str(self.store.journal)]
-        if folder:
-            args.extend(["-ScreenshotFolder", folder])
-        if self.fixture or self.dry.get():
-            args.append("-DryRun")
-        try:
-            self.process = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                            stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
-                                            creationflags=subprocess.CREATE_NO_WINDOW)
-        except OSError:
-            self.set_status("Cannot open Windows PowerShell. Check that it is installed and allowed.", "error")
+        self.process = self.start_worker(host, folder, automatic)
+        if self.process is None:
             return
         self.set_running(True)
         self.set_status("Starting watcher…")
         threading.Thread(target=self.read_output, args=(self.process, self.output), daemon=True).start()
         self.job = self.page.after(100, self.refresh)
+
+    def start_worker(self, host, folder, automatic):
+        options = {}
+        if os.name == "nt":
+            shell = Path(os.environ.get("SystemRoot", "")) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+            script = Path(__file__).with_name("Watch-PlezyScreenshots.ps1")
+            args = [str(shell), "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                    str(script), "-Device", host, "-SettingsFile", str(self.store.journal)]
+            if folder:
+                args.extend(["-ScreenshotFolder", folder])
+            options["creationflags"] = subprocess.CREATE_NO_WINDOW
+            failure = "Cannot open Windows PowerShell. Check that it is installed and allowed."
+        else:
+            script = Path(__file__).with_name("linux_tailshots.py")
+            args = [sys.executable, "-B", "-E", "-s", "-X", "utf8", str(script)]
+            # Keep private settings out of the watcher command line.
+            values = [str(self.store.journal), str(self.store.preferences), host, folder]
+            options["env"] = {**os.environ, "JAM_TAILSHOTS": json.dumps(values)}
+            self.launch_when_ready = not (self.fixture or self.dry.get() or automatic)
+            failure = "Cannot open the watcher. Check your Python installation and application files."
+        if not Path(args[0]).is_absolute() or not script.is_file():
+            self.set_status("Missing watcher files. Extract the whole application and try again.", "error")
+            return
+        if self.fixture or self.dry.get():
+            args.append("-DryRun")
+        elif os.name != "nt":
+            args.append("-Send")
+        try:
+            return subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", **options)
+        except OSError:
+            self.set_status(failure, "error")
 
     def set_running(self, running):
         for widget in (self.host_entry, self.folder_entry, self.browse, self.save, self.start):
@@ -206,7 +228,8 @@ class Screenshots:
                 if item == 0:
                     self.set_status("Stopped")
                 else:
-                    self.set_status("Watcher failed. Check the log, the folder and PowerShell access.", "error")
+                    help_text = "the folder and PowerShell access" if os.name == "nt" else "folder access"
+                    self.set_status(f"Watcher failed. Check the log and {help_text}.", "error")
                 return
             self.log.configure(state="normal")
             self.log.insert("end", item)
@@ -218,6 +241,9 @@ class Screenshots:
                 self.set_status(item.strip(), "success")
             elif item.startswith("Waiting") and not self.process.stdin.closed:
                 self.set_status(item.strip(), "warn")
+            if self.launch_when_ready and item.startswith(("Watching", "Waiting")) and not self.process.stdin.closed:
+                self.launch_when_ready = False
+                self.open_plezy(automatic=True)
         self.job = self.page.after(200, self.refresh)
 
     def stop_watching(self):

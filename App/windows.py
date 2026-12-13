@@ -90,26 +90,6 @@ def work_area(window, rect=None):
     return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight()
 
 
-def restore_window(root, saved):
-    valid = (isinstance(saved, list) and len(saved) == 4
-             and all(type(n) is int and abs(n) < 100000 for n in saved)
-             and saved[2] > 0 and saved[3] > 0)
-    x, y, width, height = saved if valid else (0, 0, 1200, 710)
-    left, top, right, bottom = work_area(root, (x, y, x + width, y + height))
-    # Tk geometry specifies the client size but includes the frame in its position.
-    max_width = max(1, right - left - 32)
-    max_height = max(1, bottom - top - 64)
-    root.minsize(min(550, max_width), min(380, max_height))
-    width = min(max(550, width), max_width)
-    height = min(max(380, height), max_height)
-    if not valid:
-        x = left + (right - left - width) // 2
-        y = top + (bottom - top - height) // 2
-    x = max(left, min(x, right - width - 24))
-    y = max(top, min(y, bottom - height - 48))
-    root.geometry(f"{width}x{height}+{x}+{y}")
-
-
 @dataclass(frozen=True)
 class KeyboardShortcut:
     key: int

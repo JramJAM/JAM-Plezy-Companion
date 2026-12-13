@@ -1,6 +1,6 @@
-# Windows development and packaging
+# Development and packaging
 
-## Reproduce the environment
+## Windows environment
 
 From the project root use Git for Windows with configurable hooks, GitHub CLI for owner sync, and Python 3.10 or newer with Tk. The project uses only Python’s standard library. Python 3.13, Tk 8.6 and uv 0.13 are a tested combination. Windows PowerShell 5.1 compiles the supplied C# helper at runtime. Plezy and Tailscale are separate installations.
 
@@ -13,6 +13,31 @@ $python = '.\App\.venv\Scripts\python.exe'
 
 The launcher looks for an installed Python through uv, the Windows Python launcher or pythonw. It does not download an interpreter. No installer, compilation or third-party Python dependencies are needed for Companion.
 
+## Linux environment
+
+Use the distribution’s Python 3.10+ and Tk 8.6. Zorin OS 18.2 uses Ubuntu 24.04 packages. Python 3.12, `python3-tk`, `python3-gi` and `gir1.2-gtk-3.0` provide the full desktop integration. There are no pip dependencies. The launcher also supports a private Tk installation using APT and dpkg-deb on Zorin. It needs the system Tcl 8.6 library. No runtime packages are redistributed.
+
+```sh
+"./JAM Plezy Companion.sh" --setup
+python3 -B -m unittest discover -s tests -v
+python3 -I -B .github/tools/test_git_privacy.py LinuxProfiles -v
+python3 -I -B .github/tools/test_git_privacy.py -v
+```
+
+With private Tk only, run the application tests through the same loader from the root.
+
+```sh
+python3 -I -B -c 'import sys,unittest; sys.path.insert(0,"App"); import linux_start; linux_start.load_tk(); unittest.main(module=None, argv=["tests","discover","-s","tests","-v"])'
+```
+
+Use a disposable X11 display for unattended UI tests. Check a real Wayland session with XWayland separately. Use process-local GTK_THEME and GSETTINGS_BACKEND=memory for appearance simulations. The full Git suite exercises configurable Git hooks in temporary copies and needs Git 2.56 or compatible. Linux owner synchronization continues to use the shared helper and standard hooks. Run the extra profile checks in AGENTS.md as well.
+
+### Linux integration boundaries
+
+- [Flutter’s Linux path provider](https://github.com/flutter/packages/blob/main/packages/path_provider/path_provider_linux/lib/src/path_provider_linux.dart) uses the application ID and supports older executable-name folders. Check [Plezy’s player settings](https://github.com/edde746/plezy/blob/2.26.0/lib/screens/video_player_screen.dart) and [Linux runner](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc) before changing profile selection or video options. For nonstandard installations set JAM_PLEZY_PREFERENCES to the absolute preferences filename and JAM_PLEZY_EXECUTABLE to the launcher path or `flatpak`. Test with synthetic settings only.
+- [MPV JSON IPC](https://mpv.io/manual/stable/#json-ipc) uses a bounded AF_UNIX connection inside XDG_RUNTIME_DIR with a private cache fallback. Flatpak uses a private directory under its own data root. Verify the peer UID and detected PID before commands. Never broaden sandbox permissions. XDG_CONFIG_HOME holds independent queues by profile. Use the native launcher or the desktop’s own custom shortcuts. Do not monitor all keys.
+- Verify TailShots using [the CLI](https://tailscale.com/docs/reference/tailscale-cli) with a local test double. Keep the [timestamp template](https://mpv.io/manual/stable/#options-screenshot-template) and recovery checks in sync with the manual. No test should send a real file.
+
 ## Exercise an isolated copy
 
 Create a unique temporary folder, save an empty JSON object as prefs.json and run the actual launcher with the two absolute paths.
@@ -24,11 +49,17 @@ $prefs = Join-Path $fixture.FullName 'prefs.json'
 & '.\JAM Plezy Companion.cmd' --fixture $prefs (Join-Path $fixture.FullName 'changes.json')
 ```
 
-The launcher returns before the editor closes. Fixture mode uses its own mutex, simulates Plezy being closed, blocks launching the player and limits TailShots to a dry run in the fixture tree. Use separate paths for the preferences, journal and recovery file. Close the test windows, wait for test processes, then remove and verify removal of only the disposable folder.
+On Linux create an empty JSON object as prefs.json in a private temporary folder and run `"./JAM Plezy Companion.sh" --fixture "$folder/prefs.json" "$folder/changes.json"` with folder set to that absolute path. The Linux launcher waits for exit. For menu tests isolate HOME, XDG_CONFIG_HOME and XDG_DATA_HOME, then run setup and `gtk-launch jam-plezy-companion` with a synthetic player profile in the isolated data tree.
+
+The Windows launcher returns before the editor closes. Fixture mode uses its own mutex, simulates Plezy being closed, blocks launching the player and limits TailShots to a dry run in the fixture tree. Use separate paths for the preferences, journal and recovery file. Close the test windows, wait for test processes, then remove and verify removal of only the disposable folder.
 
 Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/B and key recording. Verify that drafts survive navigation and live style changes. Use the synthetic playback tests for idle, playing, paused, conflicts and independent overrides. Test TailShots with new timestamped files inside the fixture. Never send to a real device as part of fixture checks.
 
-Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. Update only their exact SHA-256 entries in the privacy guard after visual review. Review the guard diff, reinstall it and rerun both suites.
+Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
+
+## Build and check the Linux archive
+
+Run `python3 -I -B tools/package.py --linux --revision HEAD --output dist`. As with the ZIP, a staged Git tree can be used before committing. Extract the entire tar.gz under a new directory with spaces and non-ASCII characters. Verify the executable .sh, App directory, SVG icon, GTK and worker modules, theme catalog and offline manual. Check the desktop entry with desktop-file-validate, run the fixture, move the extracted copy and confirm that rerunning setup repoints the menu while preserving the test journal. Remove the isolated menu and temporary files. This command does not publish an asset.
 
 ## Build and check a portable ZIP
 

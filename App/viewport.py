@@ -2,7 +2,13 @@
 import tkinter as tk
 from tkinter import ttk
 
-from windows import work_area
+from desktop import work_area
+
+
+def wheel_steps(event):
+    if event.num in (4, 5):
+        return -1 if event.num == 4 else 1
+    return -round(event.delta / 120)
 
 
 class Viewport:
@@ -30,6 +36,9 @@ class Viewport:
         window.bind("<Configure>", self.schedule, add="+")
         window.bind("<FocusIn>", self.on_focus, add="+")
         window.bind("<MouseWheel>", self.on_wheel, add="+")
+        if window.tk.call("tk", "windowingsystem") == "x11":
+            for event in ("<Button-4>", "<Button-5>"):
+                window.bind(event, self.on_wheel, add="+")
         window.bind("<Destroy>", self.on_destroy, add="+")
 
     def home(self):
@@ -113,7 +122,8 @@ class Viewport:
     def on_wheel(self, event):
         if isinstance(event.widget, (tk.Listbox, tk.Text, tk.Scale, ttk.Combobox, ttk.Treeview)):
             return  # Preserve widgets' own wheel handling.
+        steps = wheel_steps(event)
         if event.state & 1 or not self.vertical.winfo_ismapped():  # Shift scrolls horizontally.
-            self.canvas.xview_scroll(-round(event.delta / 120), "units")
+            self.canvas.xview_scroll(steps, "units")
         else:
-            self.canvas.yview_scroll(-round(event.delta / 120), "units")
+            self.canvas.yview_scroll(steps, "units")

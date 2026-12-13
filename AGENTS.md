@@ -8,6 +8,10 @@ Use [edde746/plezy](https://github.com/edde746/plezy) as the authoritative sourc
 
 ## Development
 
+- Maintain Windows and Linux (Zorin OS 18, GNOME) together in this checkout. Share the editor, Store, validation, playback rules, show cache logic and themes. Isolate native imports. Keep profiles independent and verify changes on both systems or report outstanding checks.
+- Linux uses Python 3.10+ and Tk on X11 or XWayland, with optional GTK 3 introspection. Run `"./JAM Plezy Companion.sh"` or use `--setup` for the user menu. No compilation. Plezy 2.26 video requires Wayland. Preserve the focused shortcut and desktop command alternatives, cooperative restart and socket ownership checks.
+- App/desktop.py selects the OS adapter. Linux uses linux_start.py, linux_desktop.py, linux_player.py, linux_appearance.py and linux_tailshots.py. Windows uses windows.py, windows_appearance.py and the existing watcher. Keep the platform file lists in tools/package.py aligned. Use `python3 -I -B tools/package.py --linux` for Linux and `python -I -B tools/package.py` for Windows. Keep packages separate.
+
 - Windows, Python 3.10+ with Tk. From the root use `uv sync --project App --locked` and `& '.\JAM Plezy Companion.cmd'`. No compilation step. The project and lockfile live in App. Run commands below with a Tk-enabled Python, e.g. `.\App\.venv\Scripts\python.exe` if `python` is a Store alias.
 - Keep the launcher and authoritative public README at the root. App contains runtime code. Use tests for app tests, tools for packaging, docs for screenshots and supplementary guides.
 - In App, editor.py owns startup, navigation and playback polling. switcher.py owns both floating layouts and shortcut recording. live.py and windows.py handle local MPV, processes, shortcuts and monitor geometry. Route settings through presets.Store and settings_validation.py. shows.py and show_library.py handle the read-only series cache and saved associations. screenshots.py starts Watch-PlezyScreenshots.ps1, which loads TailShotsDeletion.cs for delayed deletion.
@@ -16,7 +20,7 @@ Use [edde746/plezy](https://github.com/edde746/plezy) as the authoritative sourc
 
 ## Appearance exceptions
 
-System Default follows Windows. Keep the requested session-only sun/moon toggle under System Default. Selecting System Default again clears that override immediately. Keep the requested 22 custom themes in App/modern-color-schemes.json only, in collection order. Use its supplied swatches through theme_library.py and theme_picker.py. Persist the ID through Store, including across discard. Ordinary Windows accent and mode changes leave custom choices intact. Windows high contrast temporarily overrides them. Respect live text scaling and transparency in all modes.
+System Default follows the desktop. Keep the requested session-only sun/moon toggle under System Default. Selecting System Default again clears that override immediately. Keep the requested 22 custom themes in App/modern-color-schemes.json only, in collection order. Use its supplied swatches through theme_library.py and theme_picker.py. Persist the ID through Store, including across discard. Ordinary Windows accent and mode changes leave custom choices intact. Desktop high contrast temporarily overrides them. Respect live text scaling and transparency in all modes.
 
 Use appearance.py semantic Colors, Appearance.make/configure, shared ttk styles, configure_status and theme_dialogs.py. Check popups, title bars, selection, keyboard focus, disabled, hover and pressed states. Exercise the complete catalog, invalid-file fallback, restart and restoration.
 
@@ -40,3 +44,6 @@ For the owner's linked Linux checkout, run these steps automatically on authoriz
 3. For the exact reviewed range run `python3 -I -B "$helper" --publish BASE TIP` with the two full commit IDs. Verify the shared branch matches GitHub. Never force, skip protection or publish unrelated work. Keep local commits pending if access, validation or review fails.
 
 The shared helper runs the pinned Companion guard with standard Git hooks. On Linux the guard checks Plezy and editor profiles under XDG configuration and data directories and any configured APPDATA and LOCALAPPDATA locations. Run the LinuxProfiles test with `python3 -I -B .github/tools/test_git_privacy.py LinuxProfiles -v`.
+
+
+Also run `python3 -I -B .github/tools/check_linux_profiles.py --staged` before committing on Linux and `python3 -I -B .github/tools/check_linux_profiles.py BASE TIP` before publishing. These checks add Linux player directories, Flatpak and per-profile journals to the existing privacy checks. Stop on any failure. The shared helper pins the scanner including approved screenshot hashes. Keep new captures outside Git until the scanner and shared pin can be reviewed and updated together with authorization.

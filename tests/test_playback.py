@@ -15,9 +15,11 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
 from editor import Editor
-from live import LivePlayer
+from live import LivePlayer, MpvError, Pipe
 from presets import Store
-from windows import MpvError, Pipe, api, close_handle, kernel, restore_window, single_instance
+from desktop import close_handle, restore_window, single_instance
+if sys.platform == "win32":
+    from windows import api, kernel
 
 
 class PlayerStub:
@@ -47,6 +49,14 @@ class PlayerStub:
 
 
 class LiveTests(unittest.TestCase):
+    def setUp(self):
+        if sys.platform.startswith("linux"):
+            directory = tempfile.TemporaryDirectory()
+            self.addCleanup(directory.cleanup)
+            environment = patch.dict(os.environ, XDG_RUNTIME_DIR=directory.name)
+            environment.start()
+            self.addCleanup(environment.stop)
+
     def test_idle_playing_paused_restore_and_disconnect(self):
         player = LivePlayer(Path("synthetic.json"))
         stub = PlayerStub()
@@ -74,7 +84,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(player.strip(external), external)
         with self.assertRaises(ValueError):
             player.decorate(external, True)
-        for text in ("", "deband=no", "# note\r\n"):
+        for text in ("", "gamma=-12", "# note\r\n"):
             self.assertEqual(player.strip(player.decorate(text, True)), text)
         player.pipe = PlayerStub()
         self.assertEqual(player.apply({"hdr-enabled": "yes", "rejected": "1"}),
@@ -85,6 +95,7 @@ class LiveTests(unittest.TestCase):
             player.read_core_state(player.line)
             self.assertEqual(player.applied, {})
 
+    @unittest.skipUnless(sys.platform == "win32", "Win32 mutex and named pipe")
     def test_real_windows_mutex_and_pipe_with_simulated_server(self):
         token = uuid.uuid4().hex
         handle = single_instance(token)
@@ -115,6 +126,10 @@ class EditorTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        if sys.platform.startswith("linux"):
+            environment = patch.dict(os.environ, XDG_RUNTIME_DIR=temp.name)
+            environment.start()
+            self.addCleanup(environment.stop)
         self.prefs = Path(temp.name) / "prefs.json"
         self.journal = Path(temp.name) / "changes.json"
         self.prefs.write_text("{}")
@@ -258,7 +273,7 @@ class EditorTests(unittest.TestCase):
         self.assertNotIn("private detail", e.error)
         self.assertIn("Playback", e.error)
         self.assertEqual(e.live_task.result(timeout=3)[0], ("off", ()))
-        with patch("windows.work_area", return_value=(0, 0, 800, 600)):
+        with patch("desktop.work_area", return_value=(0, 0, 800, 600)):
             restore_window(self.root, [-3000, 9000, 2500, 2000])
             self.root.update()
             self.assertGreaterEqual(self.root.winfo_x(), 0)

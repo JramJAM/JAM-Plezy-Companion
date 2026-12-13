@@ -1,14 +1,15 @@
 """Keep native Windows prompts for System Default and use theme roles for custom prompts."""
+import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from viewport import Viewport
-from windows import work_area
+from desktop import work_area
 
 
 def _prompt(kind, title, message, parent):
     app = getattr(parent._root(), "appearance", None)
-    if not app or not app.theme:
+    if not app or (sys.platform == "win32" and not app.theme):
         return getattr(messagebox, kind)(title, message, parent=parent)
 
     owner = parent.winfo_toplevel()

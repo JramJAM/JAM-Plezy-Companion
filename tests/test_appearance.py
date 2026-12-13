@@ -1,4 +1,4 @@
-"""Exercise Windows appearance transitions without changing the user's desktop."""
+"""Exercise desktop appearance transitions without changing the user's desktop."""
 from dataclasses import replace
 import ctypes
 from ctypes import wintypes
@@ -13,27 +13,38 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
-from appearance import Colors, WinRTColors, blend, contrast, read_resources
+from appearance import Colors, desktop_style, blend, contrast, read_resources
 from editor import Editor
 from presets import Store
 
 
-class WindowsAppearanceTests(unittest.TestCase):
+WINDOWS = sys.platform == "win32"
+
+
+def system_resources():
+    root = None if WINDOWS else tk.Tk()
+    source = desktop_style.AppearanceSource(root)
+    try:
+        return read_resources(source)
+    finally:
+        source.close()
+        if root:
+            root.destroy()
+
+
+class AppearanceTests(unittest.TestCase):
+    @unittest.skipUnless(WINDOWS, "Windows text scaling registry")
     def test_invalid_windows_text_scale_uses_safe_default(self):
-        source = WinRTColors()
+        source = desktop_style.AppearanceSource(None)
         try:
             for value in (None, "large", True, -1, 0, 2**32 - 1):
-                with self.subTest(value=value), patch("appearance.setting", return_value=value):
+                with self.subTest(value=value), patch("windows_appearance.setting", return_value=value):
                     self.assertEqual(read_resources(source).scale, 100)
         finally:
             source.close()
 
     def test_control_contrast_with_extreme_windows_colors(self):
-        source = WinRTColors()
-        try:
-            system = read_resources(source)
-        finally:
-            source.close()
+        system = system_resources()
         for dark in (False, True):
             bg, text = ("#000000", "#ffffff") if dark else ("#ffffff", "#000000")
             system_colors = (bg, text, bg, text, text, bg, bg, bg)
@@ -49,8 +60,9 @@ class WindowsAppearanceTests(unittest.TestCase):
                                          (colors.sidebar, colors.sidebar_disabled)):
                         self.assertGreaterEqual(contrast(surface, ink), 4.5)
 
+    @unittest.skipUnless(WINDOWS, "Windows UISettings")
     def test_windows_resources(self):
-        source = WinRTColors()
+        source = desktop_style.AppearanceSource(None)
         try:
             resources = read_resources(source)
             self.assertIn(resources.dark, (True, False))
@@ -63,11 +75,7 @@ class WindowsAppearanceTests(unittest.TestCase):
             source.close()
 
     def test_running_editor(self):
-        source = WinRTColors()
-        try:
-            actual = read_resources(source)
-        finally:
-            source.close()
+        actual = system_resources()
         dark = replace(actual, dark=True, high_contrast=False, transparent=True, scale=100,
                        background="#000000", foreground="#ffffff")
         light = replace(dark, dark=False, background="#ffffff", foreground="#000000")
@@ -78,7 +86,7 @@ class WindowsAppearanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch("appearance.read_resources", return_value=dark) as provider:
             prefs = Path(tmp) / "preferences.json"
             journal = Path(tmp) / "journal.json"
-            presets = [{"name": name, "text": "deband=no"} for name in ("Cinema", "Default")]
+            presets = [{"name": name, "text": "contrast=13"} for name in ("Cinema", "Default")]
             prefs.write_text(json.dumps({"mpv_config_presets": json.dumps(presets)}))
             titles = {json.dumps(["server", name]): name for name in ("Alpha", "Beta", "Gamma")}
             journal.write_text(json.dumps({"theme": "light", "appearance_theme": "unavailable-theme",
@@ -125,6 +133,8 @@ class WindowsAppearanceTests(unittest.TestCase):
                         self.assertEqual(page["bg"], colors.bg)
                     for top in (root, sw.window, dialog):
                         self.assertEqual(top["bg"], colors.bg)
+                        if not WINDOWS:
+                            continue
                         hwnd = ctypes.windll.user32.GetAncestor(wintypes.HWND(top.winfo_id()), 2)
                         value = wintypes.BOOL()
                         hr = ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 20,
@@ -174,9 +184,14 @@ class WindowsAppearanceTests(unittest.TestCase):
                     editor.open_page(page)
                     check_toggle_layout()
                     # Hit-test both appearance buttons even when another app covers the fixture.
-                    hit = ctypes.windll.user32.ChildWindowFromPointEx
-                    hit.restype = wintypes.HWND
+                    if WINDOWS:
+                        hit = ctypes.windll.user32.ChildWindowFromPointEx
+                        hit.restype = wintypes.HWND
                     for control in (editor.theme_button, button):
+                        if not WINDOWS:
+                            self.assertTrue(control.winfo_ismapped())
+                            self.assertGreaterEqual(control.winfo_width(), control.winfo_reqwidth())
+                            continue
                         point = wintypes.POINT(control.winfo_x() + control.winfo_width() // 2,
                                                control.winfo_y() + control.winfo_height() // 2)
                         self.assertEqual(hit(wintypes.HWND(control.master.winfo_id()), point, 1), control.winfo_id())
@@ -198,11 +213,12 @@ class WindowsAppearanceTests(unittest.TestCase):
                 self.assertEqual(editor.appearance.resources, dark)
                 self.assertIsNone(editor.appearance.dark_override)
                 # Windows can change mode before the fallback timer fires.
-                self.assertTrue(editor.appearance_notifications.hwnd)
-                provider.return_value = light
-                ctypes.windll.user32.SendMessageW(editor.appearance_notifications.hwnd, 0x1a, 0, 0)
-                root.update_idletasks()
-                self.assertEqual(editor.appearance.resources, light)
+                if WINDOWS:
+                    self.assertTrue(editor.appearance_notifications.hwnd)
+                    provider.return_value = light
+                    ctypes.windll.user32.SendMessageW(editor.appearance_notifications.hwnd, 0x1a, 0, 0)
+                    root.update_idletasks()
+                    self.assertEqual(editor.appearance.resources, light)
                 transition(light)
                 transition(recolored)
                 self.assertEqual(editor.colors.button, recolored.accents[0])

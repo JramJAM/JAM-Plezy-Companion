@@ -3,27 +3,38 @@
 from contextlib import closing
 import json
 import ntpath
+import posixpath
 import re
 import sqlite3
+import sys
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from settings_validation import valid_text
 
 
+def _file_path(path):
+    if sys.platform.startswith("linux") and path.startswith("/"):
+        return posixpath.normpath(path)
+    return ntpath.normcase(path)
+
+
 def media_locator(raw):
     if not isinstance(raw, str) or not raw:
         return None
     if ntpath.isabs(raw):
-        return "file", ntpath.normcase(raw), ""
+        return "file", _file_path(raw), ""
     try:
         url = urlsplit(raw)
     except ValueError:
         return None
     path = unquote(url.path)
     if url.scheme == "file":
-        path = "//" + url.netloc + path if url.netloc else path.lstrip("/")
-        return "file", ntpath.normcase(path), ""
+        if url.netloc and (sys.platform == "win32" or url.netloc != "localhost"):
+            path = "//" + url.netloc + path
+        elif sys.platform == "win32" or re.match(r"^/[A-Za-z]:/", path):
+            path = path.lstrip("/")
+        return "file", _file_path(path), ""
     if url.scheme not in ("http", "https"):
         return None
     if match := re.search(r"(/library/parts/\d+/.*)$", path):
@@ -62,7 +73,7 @@ def _part_matches(part, value, kind):
     if kind == "part":
         return part.get("key") == value
     path = part.get("file")
-    return isinstance(path, str) and ntpath.normcase(path) == value
+    return isinstance(path, str) and _file_path(path) == value
 
 
 def resolve_show(database, locator):
@@ -103,9 +114,11 @@ def resolve_show(database, locator):
                         series = item.get("SeriesId") if item.get("Type") == "Episode" else None
                         matches[server, series if _identity(series) else None] = _title(item.get("SeriesName"))
         if kind == "file" and not matches:
+            condition = ("video_file_path = ?" if value.startswith("/") else
+                         "lower(replace(video_file_path,'/','\\'))=lower(?)")
             for server, series in db.execute(
                 "SELECT server_id, grandparent_rating_key FROM downloaded_media "
-                "WHERE type='episode' AND lower(replace(video_file_path,'/','\\'))=lower(?)", (value,)
+                "WHERE type='episode' AND " + condition, (value,)
             ):
                 matches[server, series] = None
     if len(matches) == 1:

@@ -25,7 +25,13 @@ class WatcherTests(unittest.TestCase):
         for invalid in ("", "a b", "-a", "b-", "c..d", "a" * 64):
             with self.assertRaises(ValueError):
                 watch_settings(invalid, "")
-        for folder in ("relative", str(APP / "invalid?path"), str(APP / "bad\x00path")):
+        invalid_paths = ["relative", str(APP / "bad\x00path")]
+        if os.name == "nt":
+            invalid_paths.append(str(APP / "invalid?path"))
+        else:
+            folder = str(APP / "valid?path")
+            self.assertEqual(watch_settings(host, folder), (host, folder))
+        for folder in invalid_paths:
             with self.assertRaises(ValueError):
                 watch_settings(host, folder)
 
@@ -36,6 +42,7 @@ class WatcherTests(unittest.TestCase):
         process.kill.assert_called_once()
         self.assertEqual(process.wait.call_count, 2)
 
+    @unittest.skipUnless(os.name == "nt", "Windows PowerShell watcher")
     def test_watcher_uses_the_same_directory_alias_order_as_live_playback(self):
         shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,6 +73,7 @@ class WatcherTests(unittest.TestCase):
                     self.assertEqual(watcher.returncode, 0)
                     self.assertIn(b"Skipped 1 existing", output)
 
+    @unittest.skipUnless(os.name == "nt", "Windows file handle deletion")
     def test_scheduled_deletion_requires_boolean_and_unchanged_file(self):
         shell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
         script = r"""
@@ -244,7 +252,13 @@ class TailShotsTests(unittest.TestCase):
                     self.assertEqual(Store(prefs, journal, set).local["screenshots"]["host"], host)
                     shots.start_watching(automatic=True)
                     args = spawn.call_args.args[0]
-                    self.assertEqual(args[args.index("-Device") + 1], host)
+                    if os.name == "nt":
+                        self.assertEqual(args[args.index("-Device") + 1], host)
+                    else:
+                        self.assertIn("-Send", args)
+                        self.assertNotIn(host, args)
+                        values = json.loads(spawn.call_args.kwargs["env"]["JAM_TAILSHOTS"])
+                        self.assertEqual(values, [str(journal), str(prefs), host, ""])
             finally:
                 app.close()
                 app.pool.shutdown(wait=True)

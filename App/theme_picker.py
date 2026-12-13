@@ -2,8 +2,9 @@
 import tkinter as tk
 from tkinter import ttk
 
-from appearance import Colors
-from windows import work_area
+from appearance import Colors, desktop_style
+from viewport import wheel_steps
+from desktop import work_area
 
 
 def preview(parent, width, colors, swatches):
@@ -71,7 +72,13 @@ class ThemePicker:
         self.grid = app.make(tk.Frame, canvas, bg=editor.colors.bg)
         self.content = canvas.create_window(0, 0, anchor="nw", window=self.grid)
         canvas.bind("<Configure>", self.resize)
-        window.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-round(e.delta / 120), "units"))
+        def scroll(event):
+            canvas.yview_scroll(wheel_steps(event), "units")
+
+        window.bind("<MouseWheel>", scroll)
+        if window.tk.call("tk", "windowingsystem") == "x11":
+            window.bind("<Button-4>", scroll)
+            window.bind("<Button-5>", scroll)
 
         self.names = {None: "System Default"}
         self.names.update((key, theme.name) for key, theme in app.themes.items())
@@ -156,11 +163,11 @@ class ThemePicker:
 
     def refresh(self):
         if self.app.system_resources.high_contrast:
-            note = "Your choice takes effect when you turn off Windows high contrast."
+            note = "Your choice takes effect when you turn off high contrast."
         elif not self.app.themes:
-            note = "Custom themes are unavailable. System Default follows Windows."
+            note = f"Custom themes are unavailable. System Default follows {desktop_style.SYSTEM_NAME}."
         else:
-            note = "Choose a theme to apply it now. System Default follows Windows."
+            note = f"Choose a theme to apply it now. System Default follows {desktop_style.SYSTEM_NAME}."
         self.note.configure(text=note)
         font = self.app.typeface()
         self.card_width = max(232, max(font.measure("✓  " + name) for name in self.names.values()) + 54)
