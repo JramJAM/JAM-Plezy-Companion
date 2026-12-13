@@ -4,6 +4,8 @@
 
 JAM Plezy Companion lets you compare picture settings while watching a video in [Plezy](https://github.com/edde746/plezy) on Windows. Save a group of settings as a **preset**, choose a favorite for each series and adjust subtitle size and position. **TailShots** can send new screenshots to another device you own.
 
+**[Download the Windows ZIP for 20261213](https://github.com/JramJAM/JAM-Plezy-Companion/releases/download/20261213/JAM.Plezy.Companion-20261213.zip)** · [Release notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/20261213) · [First installation](#first-installation) · [Upgrade an existing copy](#upgrade-an-existing-copy)
+
 ![The starting screen with Conf Edit, Subtitles and TailShots, plus the launch options](docs/screenshots/modules.png)
 
 ## System Requirements
@@ -14,14 +16,23 @@ JAM Plezy Companion lets you compare picture settings while watching a video in 
 
 ## Installation
 
+### First installation
+
 1. Install Plezy. Open it once under your Windows account, then close it so it can save its settings.
 2. Install Python if needed. Use a Windows installer, keep Tcl/Tk enabled and add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell.
-3. Open the [latest Companion release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the Windows application ZIP named for JAM Plezy Companion. Skip the GitHub source code archives.
-4. Right-click the downloaded ZIP and choose **Extract All**. Open the extracted folder until you see **JAM Plezy Companion.cmd** and **App** together. Keep them together when moving the program. The offline manual is in **App/README.md**.
+3. Use the download link above or open the [latest Companion release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the JAM Plezy Companion ZIP. Skip the **Source code** downloads. For release **20261213**, GitHub saves **JAM Plezy Companion-20261213.zip** as `JAM.Plezy.Companion-20261213.zip`.
+4. Right-click the ZIP and choose **Extract All**. Open the extracted **JAM Plezy Companion** folder. Keep **JAM Plezy Companion.cmd** and the **App** folder together if you move the program.
+5. Follow [Getting Started](#getting-started) to try your first preset. For offline help, open `App/README.md` in a Markdown viewer to see the screenshots or in Notepad to read the text.
 
-The [12122026 Windows ZIP](https://github.com/JramJAM/JAM-Plezy-Companion/releases/download/12122026/JAM-Plezy-Companion-12122026-Windows.zip) is an earlier build. It has a separate feature guide and opens directly to the launcher and App folder after extraction. This manual describes the current project. Some safeguards, prompts and layout improvements shown here arrived after that build.
+### Upgrade an existing copy
 
-**To upgrade**, close Plezy first. Wait for Companion to report that presets are saved, then close Companion. Keep a private copy of the two [settings folders](#where-settings-are-saved). Extract the new ZIP into a fresh folder and run its launcher under the same Windows account. Check your presets, favorites and other choices before removing the old program folder.
+If you use [12122026](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/12122026), you can keep your presets and preferences. Companion reads them from your Windows account.
+
+1. If you use TailShots, stop watching and clear **Start TailShots watching when Plezy opens**. **Dry run** resets when you close Companion, but **Delete after sending** stays saved.
+2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. If a conflict appears, follow [Troubleshooting](#troubleshooting) before continuing.
+3. Back up both [settings folders](#where-settings-are-saved) to a private location. If you customized `App/modern-color-schemes.json`, keep a separate copy of that file too.
+4. Download the ZIP above and choose **Extract All**. Pick a fresh folder. Under the same Windows account, open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
+5. Check your presets, favorites and series settings. Before restarting TailShots, verify the receiving device, screenshot folder and **Delete after sending** setting. Turn automatic watching back on only if you want it.
 
 ## Getting Started
 
@@ -96,6 +107,8 @@ The watcher skips files present when it starts or regains folder access. It also
 
 ### Startup and appearance
 
+Companion remembers the main window’s size and position. Move and resize the window, then close it without minimizing or maximizing it first. If you disconnect a monitor, Companion adjusts the window to fit an available screen the next time it opens.
+
 The four checkboxes below **Launch Plezy** can start Plezy when Companion opens, open the switcher, minimize Companion or start TailShots when Plezy opens. Save the receiving device before enabling automatic watching. If you change the device or folder, save it again before automatic watching can start. **Dry run** lasts only for the current session. Leave automatic watching off while testing.
 
 **System Default** follows Windows app colors and accent. The sun or moon shows the current mode. Click it for a temporary change. Choose **System Default** again or restart Companion to clear that change.
@@ -122,6 +135,7 @@ Press **Windows+R**, paste a folder path below and press Enter. Your settings st
 | Problem | What to try |
 | --- | --- |
 | The launcher cannot find Python or a file | Extract the entire ZIP. Check that Windows can find your Python installation or uv. With standard Python, run `python -m tkinter` in PowerShell. A [demo window](https://docs.python.org/3/library/tkinter.html) confirms Tk is available. |
+| **JAM Plezy Companion is already open** | Press **Alt+Tab** or select Companion on the taskbar. If you are upgrading, close the running copy before starting the new one. |
 | Plezy’s preferences are missing | Open Plezy once under the same account, close it and reopen Companion. |
 | **Launch Plezy** cannot find the player | Open Plezy yourself if you installed it outside its usual folders. |
 | **Live switching setup pending** | Click **Launch Plezy** and confirm the restart when ready. If you manage your own `input-ipc-server` setting, resolve that conflict before enabling live switching. |
