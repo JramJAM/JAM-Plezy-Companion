@@ -8,6 +8,54 @@ import struct
 import tkinter as tk
 
 
+def manage_switcher(root, window):
+    """Let editor dialogs take precedence over the always-on-top switcher."""
+    window.attributes("-type", "utility")
+    pinned = True
+    pending = None
+
+    def update():
+        nonlocal pinned, pending
+        pending = None
+        if not window.winfo_exists():
+            return
+        # Tk's directory browser is a Tcl window without a Python widget.
+        # Check all mapped windows, keeping the switcher's own children above it.
+        above = True
+        for name in root.tk.call("wm", "stackorder", root):
+            if str(name) in (str(root), str(window)) or str(name).startswith(f"{window}."):
+                continue
+            if not root.tk.call("wm", "overrideredirect", name):
+                above = False
+                break
+        if above != pinned:
+            pinned = above
+            window.attributes("-topmost", pinned)
+            if window.winfo_viewable():
+                # Changing the hint alone can leave the old XWayland stacking order.
+                if pinned:
+                    window.lift()
+                else:
+                    window.lower()
+
+    def schedule(event):
+        nonlocal pending
+        if event.widget is window and event.type == tk.EventType.Destroy:
+            if pending is not None:
+                root.after_cancel(pending)
+                pending = None
+        elif isinstance(event.widget, (tk.Toplevel, str)) and pending is None and window.winfo_exists():
+            pending = root.after_idle(update)
+
+    for sequence in ("<Map>", "<Unmap>", "<Destroy>"):
+        root.bind_all(sequence, schedule, add="+")
+
+
+def current_grab(window):
+    # grab_current() raises KeyError for Tcl-only dialogs and dropdowns.
+    return str(window.tk.call("grab", "current", window))
+
+
 def nearest_area(areas, rect):
     x, y, right, bottom = rect
 
@@ -125,7 +173,7 @@ class PresetHotkeys:
             self.attach(child)
 
     def press(self, event):
-        if self.root.grab_current() is not None:
+        if current_grab(self.root):
             return
         key, modifiers = recorded_key(event)
         for slot in self.registered:
@@ -186,7 +234,7 @@ def listen(server, editor):
         for level, kind, payload in fields:
             if level == socket.SOL_SOCKET and kind == socket.SCM_CREDENTIALS:
                 _, uid, _ = struct.unpack("3i", payload)
-                if uid == os.getuid() and data[0] in editor.hotkeys.registered and not editor.root.grab_current():
+                if uid == os.getuid() and data[0] in editor.hotkeys.registered and not current_grab(editor.root):
                     editor.hotkeys.events.append(data[0])
 
     editor.root.tk.createfilehandler(server, tk.READABLE, receive)

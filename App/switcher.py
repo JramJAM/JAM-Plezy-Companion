@@ -7,7 +7,7 @@ import theme_dialogs as messagebox
 from viewport import Viewport
 from desktop import (
     MODIFIER_KEYS, RESERVED_HOTKEYS, SHORTCUT_SCOPE, WINDOWS,
-    KeyboardShortcut, recorded_key,
+    KeyboardShortcut, bind_close, recorded_key,
 )
 
 
@@ -27,7 +27,7 @@ class ComparisonKeyRecorder:
         window.title(f"A/B {SHORTCUT_SCOPE.lower()} key · {switcher.editor.root.title()}")
         window.transient(switcher.window)
         window.resizable(False, False)
-        window.protocol("WM_DELETE_WINDOW", lambda: switcher.finish_key_recorder(False))
+        bind_close(window, lambda: switcher.finish_key_recorder(False))
         self.viewport = Viewport(window, self.appearance, fit=True)
         area = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         area.pack(fill="both", padx=14, pady=12)
@@ -130,9 +130,10 @@ class FloatingSwitcher:
         if WINDOWS:
             window.attributes("-toolwindow", True)
         else:
-            window.attributes("-type", "utility")
+            from linux_desktop import manage_switcher
+            manage_switcher(editor.root, window)
         window.resizable(False, False)
-        window.protocol("WM_DELETE_WINDOW", self.hide)
+        bind_close(window, self.hide)
         width = round(window.winfo_fpixels("3.3i"))
         inner_width = width - 24
         self.viewport = Viewport(window, self.appearance, fit=True)

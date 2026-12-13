@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from viewport import Viewport
-from desktop import work_area
+from desktop import active_dialog, bind_close, work_area
 
 
 def _prompt(kind, title, message, parent):
@@ -13,6 +13,8 @@ def _prompt(kind, title, message, parent):
         return getattr(messagebox, kind)(title, message, parent=parent)
 
     owner = parent.winfo_toplevel()
+    # A delayed save error can arrive while another dialog owns the grab.
+    target = active_dialog(owner) or owner
     colors = app.colors
     # XWayland can stack an override-redirect window above the managed
     # dialog and ignore its alpha. Use only the modal transient on Linux.
@@ -25,8 +27,8 @@ def _prompt(kind, title, message, parent):
     window = app.make(tk.Toplevel, owner, bg=colors.elevated)
     window.withdraw()
     window.title(title)
-    if owner.winfo_viewable():
-        window.transient(owner)
+    if window.tk.call("winfo", "viewable", target):
+        window.transient(target)
         if sys.platform.startswith("linux"):
             window.attributes("-type", "dialog")
     window.resizable(False, False)
@@ -66,6 +68,7 @@ def _prompt(kind, title, message, parent):
             button.configure(style="Accent.TButton")
             primary = button
     window.bind("<Escape>", lambda _: finish(options[-1][1]))
+    bind_close(window, window.destroy)
 
     def update_scrim(event=None):
         if event and event.widget not in (window, owner):
@@ -88,7 +91,7 @@ def _prompt(kind, title, message, parent):
         window.update_idletasks()
         view.resize()
         # Tk's dialog helpers also handle off-screen placement and nested grabs.
-        window.tk.call("tk::PlaceWindow", window, "widget", owner)
+        window.tk.call("tk::PlaceWindow", window, "widget", target)
         if sys.platform.startswith("linux"):
             window.lift()
         window.tk.call("tk::SetFocusGrab", window, primary)

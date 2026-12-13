@@ -125,6 +125,8 @@ Shortcuts work while Companion detects a playing or paused video. Windows global
 
 **System-wide keys on Zorin OS** are optional. Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and select a key combination. For its command, put the full path to the launcher in double quotes and add a space followed by `--favorite 1` for the first favorite or `--compare` for A/B. You can use slots 1 through 6. Keep **In-app shortcuts** on for favorites. Save an A/B key in Companion to enable comparison. These commands only act while Companion is open. Turn off the corresponding shortcut in Companion to stop it responding.
 
+On Linux, the switcher moves behind the editor while you use **Themes**, browse for a folder or answer an editor prompt. It returns to the front when you close those windows.
+
 The desktop controls window placement and whether the switcher stays above full-screen video. If it disappears, try windowed playback or select the switcher with **Alt+Tab**.
 
 ![Full switcher with an A/B pair, three favorites and independent overrides](docs/screenshots/switcher.png)

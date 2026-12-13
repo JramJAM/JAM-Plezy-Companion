@@ -315,6 +315,103 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(editor.store.switcher_opacity, 65)
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dialog stacking")
+    def test_switcher_yields_to_editor_dialogs_until_last_one_closes(self):
+        with self.running_editor() as editor:
+            root = editor.root
+            editor.open_switcher()
+            window = editor.switcher.window
+            root.update()
+            x = root.winfo_rootx() + (root.winfo_width() - window.winfo_width()) // 2
+            y = root.winfo_rooty() + (root.winfo_height() - window.winfo_height()) // 2
+            window.geometry(f"+{x}+{max(0, y)}")
+            root.update()
+
+            def dismiss():
+                dialog = root.grab_current()
+                try:
+                    self.assertEqual(str(dialog.transient()), str(editor.theme_picker.window))
+                    self.assertEqual(pin_changes(), [False])
+                    hit = root.winfo_containing(dialog.winfo_rootx() + dialog.winfo_width() // 2,
+                                                dialog.winfo_rooty() + dialog.winfo_height() // 2)
+                    self.assertIs(hit.winfo_toplevel(), dialog)
+                finally:
+                    dialog.destroy()
+
+            def pin_changes():
+                # A bare X server has no window manager to report the hint back.
+                return [args[1] for args, _ in attributes.call_args_list if args[0] == "-topmost"]
+
+            with patch.object(window, "attributes", wraps=window.attributes) as attributes:
+                editor.open_themes()
+                root.update()
+                root.after(200, dismiss)
+                with patch.object(editor.store, "set_theme", side_effect=OSError("fixture")):
+                    editor.select_theme(next(iter(editor.appearance.themes)))
+                root.update()
+                self.assertEqual(pin_changes(), [False])
+                editor.theme_picker.close()
+                root.update()
+                self.assertEqual(pin_changes(), [False, True])
+
+                editor.open_page("TailShots")
+                root.update()
+
+                def cancel_folder():
+                    folder = root.tk.call("grab", "current", root)
+                    try:
+                        self.assertEqual(pin_changes(), [False, True, False])
+                        self.assertEqual(root.tk.call("winfo", "class", folder), "TkChooseDir")
+                    finally:
+                        root.tk.call("set", "::tk::Priv(selectFilePath)", "")
+
+                root.after(200, cancel_folder)
+                root.tk.call("tk_chooseDirectory", "-parent", editor.screenshots.page,
+                             "-initialdir", str(self.prefs.parent))
+                root.update()
+                self.assertEqual(pin_changes(), [False, True, False, True])
+                self.assertIsNone(root.grab_current())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dialog stacking")
+    def test_switcher_errors_and_nested_grabs_with_hidden_editor(self):
+        with self.running_editor() as editor:
+            root = editor.root
+            editor.open_switcher()
+            switcher = editor.switcher
+            root.update()
+            root.withdraw()
+            root.update()
+            owners = []
+
+            def dismiss():
+                dialog = root.grab_current()
+                owners.append(str(dialog.transient()))
+                dialog.destroy()
+
+            for compact in (False, True):
+                switcher.set_compact(compact)
+                root.update()
+                panel = switcher.compact if compact else switcher.full
+                with patch.object(editor.store, "_save_local", side_effect=OSError("fixture")):
+                    for control in panel.winfo_children():
+                        if isinstance(control, ttk.Checkbutton) and "Override" in control["text"]:
+                            root.after(150, dismiss)
+                            control.invoke()
+            self.assertEqual(owners, [str(switcher.window)] * 4)
+            switcher.set_compact(False)
+            switcher.open_key_recorder()
+            recorder = switcher.key_recorder.window
+            try:
+                root.tk.call(switcher.window.protocol("WM_DELETE_WINDOW"))
+                self.assertTrue(switcher.window.winfo_viewable())
+                root.after(150, dismiss)
+                theme_dialogs.showerror("Delayed save", "Retry later.", parent=switcher.window)
+                self.assertEqual(owners[-1], str(recorder))
+                self.assertIs(root.grab_current(), recorder)
+            finally:
+                switcher.finish_key_recorder(False)
+            self.assertIsNone(root.grab_current())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dialog stacking")
     def test_unsaved_preset_prompt_is_uncovered_and_respects_each_choice(self):
         presets = [{"name": name, "text": "contrast=13"} for name in ("First", "Second")]
         self.prefs.write_text(json.dumps({"mpv_config_presets": presets}))

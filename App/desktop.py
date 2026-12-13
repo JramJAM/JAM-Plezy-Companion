@@ -27,10 +27,33 @@ if WINDOWS:
 else:
     from linux_desktop import (
         MOD_CONTROL, MOD_SHIFT, MODIFIER_KEYS, RESERVED_HOTKEYS, KeyboardShortcut,
-        PresetHotkeys, close_handle, favorite_key, recorded_key, single_instance, work_area,
+        PresetHotkeys, close_handle, current_grab, favorite_key, recorded_key, single_instance, work_area,
     )
     from linux_player import launch, plezy_pids, request_close
     SHORTCUT_SCOPE = "In-app"
+
+
+def active_dialog(window):
+    """Return the visible Linux dialog that must finish before its owner can hide."""
+    if not WINDOWS:
+        grab = current_grab(window)
+        if grab and window.tk.call("winfo", "viewable", grab):
+            top = window.tk.call("winfo", "toplevel", grab)
+            if not window.tk.call("wm", "overrideredirect", top):
+                return str(top)
+    return None
+
+
+def bind_close(window, close):
+    """Honor the modal grab even when a window manager sends a close request."""
+    def request():
+        dialog = active_dialog(window)
+        if dialog and dialog != str(window):
+            window.tk.call("raise", dialog)
+        else:
+            close()
+
+    window.protocol("WM_DELETE_WINDOW", close if WINDOWS else request)
 
 
 def restore_window(root, saved, scale=100):

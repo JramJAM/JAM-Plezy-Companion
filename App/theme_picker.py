@@ -4,7 +4,7 @@ from tkinter import ttk
 
 from appearance import Colors, desktop_style
 from viewport import wheel_steps
-from desktop import work_area
+from desktop import bind_close, work_area
 
 
 def preview(parent, width, colors, swatches):
@@ -48,7 +48,7 @@ class ThemePicker:
         window.withdraw()
         window.title(f"Themes · {editor.root.title()}")
         window.transient(editor.root)
-        window.protocol("WM_DELETE_WINDOW", self.close)
+        bind_close(window, self.close)
         window.bind("<Escape>", lambda _: self.close())
         left, top, right, bottom = work_area(editor.root)
         width, height = min(870, right - left - 32), min(700, bottom - top - 72)

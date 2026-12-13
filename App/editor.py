@@ -24,7 +24,7 @@ from presets import (
     new_preset, option_lines, preset_reference, preset_row, text_key, update_options,
 )
 from desktop import (
-    MOD_CONTROL, MOD_SHIFT, WINDOWS, favorite_key,
+    MOD_CONTROL, MOD_SHIFT, WINDOWS, active_dialog, bind_close, favorite_key,
     KeyboardShortcut, PresetHotkeys, close_handle, launch, plezy_pids, request_close, restore_window, single_instance,
 )
 
@@ -67,6 +67,7 @@ class Editor:
         self.pids = self.find_plezy()
         self.shortcut_video_active = False
         self.observed_pids = set()
+        self.launch_windows_pending = False
         self.restart_deadline = None
         self.error = ""
         self.document = store.current
@@ -318,7 +319,7 @@ class Editor:
         root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
         self.config.bind("<Control-Return>", self.apply_shortcut)
         self.fit_controls()
-        root.protocol("WM_DELETE_WINDOW", self.close)
+        bind_close(root, self.close)
 
     def apply_shortcut(self, _event):
         self.save(activate=True)
@@ -439,14 +440,15 @@ class Editor:
 
     def preset_override_checkbox(self, parent, label="Global Override"):
         return ttk.Checkbutton(parent, text=label, variable=self.preset_override,
-                               style="App.TCheckbutton", command=self.toggle_preset_override)
+                               style="App.TCheckbutton", command=lambda: self.toggle_preset_override(parent))
 
-    def toggle_preset_override(self):
+    def toggle_preset_override(self, parent=None):
         try:
             self.store.configure_switcher(preset_override=self.preset_override.get())
         except OSError as error:
             self.preset_override.set(self.store.preset_override)
-            messagebox.showerror("Could not save preset override", str(error), parent=self.root)
+            owner = self.root if WINDOWS or parent is None else parent.winfo_toplevel()
+            messagebox.showerror("Could not save preset override", str(error), parent=owner)
             return
         self.cancel_choice()
         # Reevaluate the current show on the next fresh playback observation.
@@ -456,14 +458,15 @@ class Editor:
 
     def global_override_checkbox(self, parent, label="Global Override"):
         return ttk.Checkbutton(parent, text=label, variable=self.global_override,
-                               style="App.TCheckbutton", command=self.toggle_global_subtitles)
+                               style="App.TCheckbutton", command=lambda: self.toggle_global_subtitles(parent))
 
-    def toggle_global_subtitles(self):
+    def toggle_global_subtitles(self, parent=None):
         settings = self.store.global_subtitles.get("settings") or self.subtitle_controls()
         try:
             self.store.configure_global_subtitles(self.global_override.get(), settings)
         except OSError as error:
-            messagebox.showerror("Could not save global override", str(error), parent=self.root)
+            owner = self.root if WINDOWS or parent is None else parent.winfo_toplevel()
+            messagebox.showerror("Could not save global override", str(error), parent=owner)
         self.refresh_subtitles()
         self.poll_live()
 
@@ -1074,14 +1077,19 @@ class Editor:
             self.open_plezy(automatic=True)
         self.tick()
 
-    def apply_launch_options(self):
+    def apply_launch_options(self, new_player):
         options = self.store.launch_options
-        if options.get("start_tailshots"):
+        if new_player and options.get("start_tailshots"):
             if WINDOWS or self.fixture or self.executable.matches_profile(self.pids):
                 self.screenshots.start_watching(automatic=True)
             else:
                 self.screenshots.set_status("Could not match the running player to this profile. "
                                             "Check the folder before starting manually.", "warn")
+        # Playback polling continues inside Tk's modal event loop. Wait to
+        # change windows until the user has answered the current dialog.
+        self.launch_windows_pending = bool(active_dialog(self.root))
+        if self.launch_windows_pending:
+            return
         if options.get("open_switcher"):
             self.open_switcher()
         if options.get("minimize_editor") and self.root.state() != "iconic":
@@ -1271,8 +1279,12 @@ class Editor:
             if not self.pids and previous_pids and not self.store.pending:
                 self.store.reload()
             self.observed_pids = self.pids
-            if self.pids and self.pids.isdisjoint(previous_pids):
-                self.apply_launch_options()
+            if not self.pids:
+                self.launch_windows_pending = False
+            else:
+                new_player = self.pids.isdisjoint(previous_pids)
+                if new_player or self.launch_windows_pending:
+                    self.apply_launch_options(new_player)
             saved = self.flush()
             if self.document != (self.store.pending["after"] if self.store.pending else self.store.disk):
                 if self.dirty():

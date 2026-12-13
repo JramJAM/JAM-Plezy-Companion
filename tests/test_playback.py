@@ -261,6 +261,30 @@ class EditorTests(unittest.TestCase):
             self.assertIsNone(e.store.show_row("series", e.document["presets"]))
         e.pids = set()
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux modal windows")
+    def test_player_start_waits_to_change_windows_during_a_dialog(self):
+        e = self.editor
+        for key in ("open_switcher", "minimize_editor", "start_tailshots"):
+            e.store.configure_launch(key, True)
+        dialog = tk.Toplevel(self.root)
+        self.root.update()
+        dialog.grab_set()
+        with patch.object(e, "find_plezy", return_value={42}), patch.object(e, "poll_live"), \
+                patch.object(e.screenshots, "start_watching") as watch, \
+                patch.object(e, "open_switcher") as show, patch.object(self.root, "iconify") as minimize:
+            for _ in range(2):
+                self.root.after_cancel(e.tick_job)
+                e.tick()
+            show.assert_not_called()
+            minimize.assert_not_called()
+            dialog.destroy()
+            for _ in range(2):
+                self.root.after_cancel(e.tick_job)
+                e.tick()
+            watch.assert_called_once_with(automatic=True)
+            show.assert_called_once()
+            minimize.assert_called_once()
+
     def test_launch_guard_failed_poll_recovery_and_monitor_bounds(self):
         e = self.editor
         with patch("editor.launch") as launch:
