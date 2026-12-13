@@ -118,9 +118,9 @@ Companion remembers the main window’s size and position. Move and resize the w
 
 The four checkboxes below **Launch Plezy** can start Plezy when Companion opens, open the switcher, minimize Companion or start TailShots when Plezy opens. Save the receiving device before enabling automatic watching. If you change the device or folder, save it again before automatic watching can start. **Dry run** lasts only for the current session. Leave automatic watching off while testing.
 
-**System Default** follows Windows app colors and accent. The sun or moon shows the current mode. Click it for a temporary change. Choose **System Default** again or restart Companion to clear that change.
+**System Default** follows Windows app colors and accent. Left-click the sun or moon to switch between light and dark for this session. **Right-click the sun or moon to restore System Default** immediately, even when the icon is dimmed. You can then left-click it again to switch modes.
 
-Open **Themes** and click a card, or use the arrow keys and Enter. A check marks your saved choice. **Done** or Esc closes the window. The 22 built-in themes have fixed light or dark modes, so the sun or moon button is disabled while you use one.
+Open **Themes** and click a card, or use the arrow keys and Enter. A check marks your saved choice. **Done** or Esc closes the window. The 22 built-in themes have fixed light or dark modes. Right-clicking the icon replaces your saved theme with **System Default**, just like selecting it in **Themes**.
 
 ![Theme picker showing System Default and several built-in palettes](docs/screenshots/themes.png)
 

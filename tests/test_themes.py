@@ -241,6 +241,30 @@ class ThemeTests(unittest.TestCase):
             self.assertTrue(sw.compact.winfo_ismapped())
             self.assertEqual(sw.compact["bg"], editor.colors.bg)
 
+    def test_right_click_restores_system_and_unlocks_mode_toggle(self):
+        with self.running_editor() as editor:
+            button = editor.mode_button
+            app = editor.appearance
+            editor.select_theme(next(iter(app.themes)))
+            self.assertTrue(button.instate(["disabled"]))
+            button.event_generate("<Button-3>")
+            self.assertIsNone(editor.theme_picker)
+            self.assertIsNone(app.theme_id)
+            self.assertEqual(app.resources, self.system)
+            self.assertTrue(button.instate(["!disabled"]))
+            self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], SYSTEM)
+
+            button.invoke()
+            self.assertNotEqual(app.resources.dark, self.system.dark)
+            with patch.object(editor.store, "set_theme") as save:
+                button.event_generate("<Button-3>")
+                self.assertIsNone(app.dark_override)
+                self.assertEqual(app.resources, self.system)
+                save.assert_not_called()
+        with self.running_editor() as editor:
+            self.assertIsNone(editor.appearance.theme_id)
+            self.assertTrue(editor.mode_button.instate(["!disabled"]))
+
     def test_restart_contrast_override_and_restore_system(self):
         first, second = list(load_themes())[:2]
         with self.running_editor() as editor:

@@ -146,7 +146,7 @@ class Editor:
         elif self.appearance.resources.high_contrast:
             text = "Windows high contrast is active"
         elif self.appearance.theme_id:
-            text = "Choose System Default to switch modes"
+            text = "Right-click to restore System Default"
         else:
             mode = "light" if self.appearance.resources.dark else "dark"
             text = f"Switch to {mode} mode for this session"
@@ -189,6 +189,7 @@ class Editor:
         toolbar.pack(side="top", fill="x", padx=12, pady=(9, 0))
         self.mode_button = ttk.Button(toolbar, name="switch_mode", style="Mode.TButton", width=2,
                                       command=self.toggle_mode)
+        self.mode_button.bind("<Button-3>", lambda _: self.select_theme(None))
         self.mode_button.pack(side="right")
         self.theme_button = ttk.Button(toolbar, text="Themes", command=self.open_themes)
         self.theme_button.pack(side="right", padx=(0, 6))
