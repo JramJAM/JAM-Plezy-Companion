@@ -153,7 +153,7 @@ class DesktopTests(unittest.TestCase):
         backend = Gio.memory_settings_backend_new()
         with patch.dict(os.environ, XDG_CURRENT_DESKTOP="other"):
             self.assertIsNone(shortcuts.desktop_shortcut(backend))
-        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="zorin:GNOME"):
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="Linux:GNOME"):
             key = shortcuts.desktop_shortcut(backend)
             if key is None:
                 self.skipTest("Optional GTK or GNOME shortcut schemas unavailable")

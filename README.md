@@ -8,7 +8,7 @@ For example, if you notice bands of color in a dark scene, turn on **Deband** an
 
 JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). It also includes **TailShots** for sending new screenshots to another device you own.
 
-**Plezy and Companion are separate downloads.** On Zorin OS, follow [Linux setup](#linux-setup). The screenshots below show Windows. Linux uses the same modules with desktop-specific controls.
+**Plezy and Companion are separate downloads.** On Linux, follow [Linux setup](#linux-setup). The screenshots below show Windows. Linux uses the same modules with desktop-specific controls.
 
 1. **[Download Plezy for Windows from edde746’s GitHub releases](https://github.com/edde746/plezy/releases/latest)** — choose `plezy-windows-installer.exe` under **Assets**.
 2. **[Download JAM Plezy Companion for Windows][companion-release]** — choose the **JAM Plezy Companion** ZIP under **Assets**.
@@ -21,9 +21,9 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
 
 ## System Requirements
 
-- **Windows** with the [Plezy player for Windows](https://github.com/edde746/plezy/releases/latest), or **Linux** with Plezy for Linux. The Linux steps were checked on Zorin OS 18.2 (64-bit Intel or AMD). Use a Wayland desktop with XWayland. Companion also opens on X11, but [Plezy 2.26 requires Wayland for video](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc).
+- **Windows** with the [Plezy player for Windows](https://github.com/edde746/plezy/releases/latest), or **Linux** with Plezy for Linux. These steps were tested on Ubuntu-based Linux on a 64-bit PC. Use a Wayland desktop with XWayland. Companion also opens on X11, but [Plezy 2.26 requires Wayland for video](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc).
 - **Windows** needs [Python for Windows](https://www.python.org/downloads/windows/), version 3.10 or newer with Tcl/Tk (Tkinter). No extra Python packages are needed.
-- **Linux** needs Python 3.10 or later with Tk. The setup command below can supply Tk on Zorin OS. For desktop colors, fonts and the optional Zorin shortcut button, keep the usual Zorin packages `python3-gi` and `gir1.2-gtk-3.0` installed.
+- **Linux** needs Python 3.10 or later with Tk. For desktop colors, fonts and the optional shortcut button, install the GTK 3 bindings for Python. On Ubuntu-based Linux, the packages are `python3-gi` and `gir1.2-gtk-3.0`.
 - **TailShots** uses Windows PowerShell on Windows and Python on Linux. Sending files requires [Tailscale with Taildrop](https://tailscale.com/docs/features/taildrop) on both devices and a working connection. You can use the other modules without Tailscale.
 
 ## Installation
@@ -40,17 +40,19 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
 
 ### Linux setup
 
-1. Open [Plezy’s latest release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, choose `plezy-linux-x64.deb` for an Intel or AMD PC. Open it in Software and select **Install**. Open Plezy once, then close it.
+If Tk is missing, install it for Python 3 through your package manager. On Linux systems based on Ubuntu 24.04, setup can download Tk for your account instead. This requires an internet connection.
+
+1. Open [Plezy’s latest release](https://github.com/edde746/plezy/releases/latest). If your system uses `.deb` packages and has a 64-bit Intel or AMD processor, choose `plezy-linux-x64.deb` under **Assets**. Open it in your software installer and select **Install**. On other Linux systems, choose a package for your distribution. Open Plezy once, then close it.
 2. If you already have the Companion project folder, use it. Otherwise open the [Companion project](https://github.com/JramJAM/JAM-Plezy-Companion), choose **Code → Download ZIP**, extract the whole folder and move it where you want to keep it. The published Companion release is for Windows.
-3. In Files, open the folder that contains **JAM Plezy Companion.sh** and **App**. Right-click an empty space and choose **Open in Terminal**. Run these two lines once.
+3. In your file manager, open the folder that contains **JAM Plezy Companion.sh** and **App**. Right-click an empty space and choose **Open in Terminal**. Run these two lines once.
 
    ```sh
    chmod +x "JAM Plezy Companion.sh"
    "./JAM Plezy Companion.sh" --setup
    ```
 
-4. If Tk is missing, setup uses your configured Ubuntu package sources to download a private copy for your account. This needs an internet connection. Setup adds a menu entry without enabling startup. Search **Applications** for **JAM Plezy Companion** and open it. You can add it to Favorites.
-5. If you see a profile question, choose the installation you actually use. If Companion asks for a file, select Plezy’s `shared_preferences.json` in the [settings folder](#where-settings-are-saved). You can also paste the full path into the file name box. In Zorin’s **Files** app, press **Ctrl+H** to show hidden folders.
+4. Setup adds a menu entry without enabling startup. Search **Applications** for **JAM Plezy Companion** and open it. You can add it to Favorites.
+5. If you see a profile question, choose the installation you actually use. If Companion asks for a file, select Plezy’s `shared_preferences.json` in the [settings folder](#where-settings-are-saved). You can also paste the full path into the file name box. In many Linux file managers, **Ctrl+H** shows hidden folders.
 
 To run directly, use `"./JAM Plezy Companion.sh"` in the same folder. To remove the menu entry, run `"./JAM Plezy Companion.sh" --remove-menu`. This keeps the application and personal settings. Rerun setup after moving the application.
 
@@ -127,14 +129,14 @@ Select a saved preset and click **Add favorite**. You can pin up to six. Open **
 
 Shortcuts work while Companion detects a playing or paused video. The shortcuts checkbox controls favorites only. Windows global keys work across applications. Choose a combination you rarely use so it won't interrupt typing. On Linux, click Companion or its switcher to use an in-app key. Clicking the video sends your keys to Plezy, even if the switcher stays on top.
 
-**Switch from the video on Zorin OS**
+**Switch from the video on Linux**
 
 1. Save an **In-app key…** for A/B and choose two different presets.
-2. In the full switcher, select **Set Ctrl+Alt+B for Plezy…** and confirm. Zorin reserves this combination across all apps, even when Companion is closed.
+2. If the full switcher shows **Set Ctrl+Alt+B for Plezy…**, select it and confirm. Your desktop reserves this combination across all apps, even when Companion is closed. If the button is missing, see **Other desktop shortcuts** below.
 3. Keep Companion open, click the video and press **Ctrl+Alt+B**. Press it again to switch back. Your original key still works inside Companion.
 4. To release the combination, select **Remove desktop Ctrl+Alt+B…**. Do this before moving or deleting Companion because the shortcut uses the launcher's location.
 
-**Other desktop shortcuts** — If the button is missing or the keys are already taken, open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and choose a free combination. Put the full path to the launcher in double quotes, then a space and `--compare` for A/B or `--favorite 1` for the first favorite. You can use slots 1 through 6. Keep an A/B key set for comparison or **In-app shortcuts** on for favorites. Remove manually added shortcuts in Keyboard Settings.
+**Other desktop shortcuts** — Look for custom keyboard shortcuts in your desktop settings. On some desktops the path is **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and choose a free combination. Put the full path to the launcher in double quotes, then a space and `--compare` for A/B or `--favorite 1` for the first favorite. You can use slots 1 through 6. Keep an A/B key set for comparison or **In-app shortcuts** on for favorites. Remove manually added shortcuts in Keyboard Settings.
 
 On Linux, the switcher moves behind the editor while you use **Themes**, browse for a folder or answer an editor prompt. It returns to the front when you close those windows.
 
@@ -185,7 +187,7 @@ On Windows press **Windows+R**, paste a folder path below and press Enter. Your 
 | `%APPDATA%\com.edde746\Plezy` | Plezy’s `shared_preferences.json` includes current playback settings and presets. |
 | `%LOCALAPPDATA%\Plezy MPV Preset Editor` | `changes.json` holds queued edits, favorites, A/B choices, series settings, startup options, appearance, window position and TailShots settings. `previous-mpv-settings.json` keeps only the previous MPV fields. |
 
-On Linux press **Ctrl+L** in Files, enter the folder and press Enter. Each player profile has a separate Companion folder. Keep the folders private. Configured Linux data and configuration folders take precedence over these defaults.
+On Linux, open your file manager and enter a folder path below in the address bar. In many file managers, **Ctrl+L** selects the address bar. Each player profile has a separate Companion folder. Keep the folders private. Configured Linux data and configuration folders take precedence over these defaults.
 
 | Linux folder | Contents |
 | --- | --- |
@@ -198,7 +200,7 @@ On Linux press **Ctrl+L** in Files, enter the folder and press Enter. Each playe
 
 | Problem | What to try |
 | --- | --- |
-| Linux setup cannot download Tk | Install `python3-tk` from your distribution, then repeat setup. The private fallback is intended for Zorin OS 18 with Ubuntu 24.04 packages. System Tk takes priority when available. |
+| Linux setup cannot download Tk | Install `python3-tk` from your distribution, then repeat setup. The automatic download is designed for Linux systems that use Ubuntu 24.04 packages. System Tk takes priority when available. |
 | Linux menu entry does not open | Keep the launcher and App folder together. Repeat setup from the current folder. Confirm that XWayland is available in a Wayland session. |
 | The Windows launcher cannot find Python or a file | Extract the entire ZIP. Check that Windows can find your Python installation or uv. With standard Python, run `python -m tkinter` in PowerShell. A [demo window](https://docs.python.org/3/library/tkinter.html) confirms Tk is available. |
 | **JAM Plezy Companion is already open** | Press **Alt+Tab** or select Companion on the taskbar. If you are upgrading, close the running copy before starting the new one. |

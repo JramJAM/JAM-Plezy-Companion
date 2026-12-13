@@ -15,7 +15,7 @@ The launcher looks for an installed Python through uv, the Windows Python launch
 
 ## Linux environment
 
-Use the distribution’s Python 3.10+ and Tk 8.6. Zorin OS 18.2 uses Ubuntu 24.04 packages. Python 3.12, `python3-tk`, `python3-gi` and `gir1.2-gtk-3.0` provide the full desktop integration. There are no pip dependencies. The launcher also supports a private Tk installation using APT and dpkg-deb on Zorin. It needs the system Tcl 8.6 library. No runtime packages are redistributed.
+Use the distribution’s Python 3.10+ and Tk 8.6. The tested Linux environment uses Ubuntu 24.04 packages. Python 3.12, `python3-tk`, `python3-gi` and `gir1.2-gtk-3.0` provide the full desktop integration. There are no pip dependencies. The launcher also supports a private Tk installation using APT and dpkg-deb on Linux systems with those packages. It needs the system Tcl 8.6 library. No runtime packages are redistributed.
 
 ```sh
 "./JAM Plezy Companion.sh" --setup

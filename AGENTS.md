@@ -8,7 +8,7 @@ Use [edde746/plezy](https://github.com/edde746/plezy) as the authoritative sourc
 
 ## Development
 
-- Maintain Windows and Linux (Zorin OS 18, GNOME) together in this checkout. Share the editor, Store, validation, playback rules, show cache logic and themes. Isolate native imports. Keep profiles independent and verify changes on both systems or report outstanding checks.
+- Maintain Windows and Linux together in this checkout. Share the editor, Store, validation, playback rules, show cache logic and themes. Isolate native imports. Keep profiles independent and verify changes on both systems or report outstanding checks.
 - Linux uses Python 3.10+ and Tk on X11 or XWayland, with optional GTK 3 introspection. Run `"./JAM Plezy Companion.sh"` or use `--setup` for the user menu. No compilation. Plezy 2.26 video requires Wayland. Preserve the focused shortcut and desktop command alternatives, cooperative restart and socket ownership checks.
 - App/desktop.py selects the OS adapter. Linux uses linux_start.py, linux_desktop.py, linux_player.py, linux_appearance.py and linux_tailshots.py. Windows uses windows.py, windows_appearance.py and the existing watcher. Keep the platform file lists in tools/package.py aligned. Use `python3 -I -B tools/package.py --linux` for Linux and `python -I -B tools/package.py` for Windows. Keep packages separate.
 
