@@ -82,6 +82,8 @@ If the list contains only **Current configuration**, click **Duplicate**, give t
 
 Click once to edit a preset. Choose **New preset** to start from scratch or **Duplicate** to work from a copy. Enter one `option=value` per line in **mpv.conf**, the settings for Plezy’s video player. Start a line with `#` to leave a comment or turn off a setting. The Deband fields update the matching lines. Leave a field blank for the player default.
 
+If you switch presets with unsaved edits, choose **Yes** to save and switch, **No** to discard the edits and switch, or **Cancel** to keep editing the current preset.
+
 ![Conf Edit showing sample presets, the Deband controls and the configuration editor](docs/screenshots/presets.png)
 
 | Action | Result |

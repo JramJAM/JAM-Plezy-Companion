@@ -314,6 +314,63 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(editor.store.local["appearance_theme"], SYSTEM)
             self.assertEqual(editor.store.switcher_opacity, 65)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dialog stacking")
+    def test_unsaved_preset_prompt_is_uncovered_and_respects_each_choice(self):
+        presets = [{"name": name, "text": "contrast=13"} for name in ("First", "Second")]
+        self.prefs.write_text(json.dumps({"mpv_config_presets": presets}))
+        with self.running_editor() as editor:
+            root = editor.root
+            editor.open_page("Conf Edit")
+            editor.select_theme(next(iter(editor.appearance.themes)))
+            self.assertGreater(editor.colors.overlay_opacity, 0)
+            editor.show(0)
+            root.update()
+
+            def buttons(widget):
+                for child in widget.winfo_children():
+                    if isinstance(child, ttk.Button):
+                        yield child
+                    yield from buttons(child)
+
+            def switch(choice):
+                def respond():
+                    dialogs = [w for w in root.winfo_children() if isinstance(w, tk.Toplevel)]
+                    try:
+                        prompt = root.grab_current()
+                        self.assertEqual([w for w in dialogs if w.winfo_viewable()], [prompt])
+                        self.assertEqual(prompt.title(), "Unsaved edits")
+                        self.assertEqual(str(prompt.transient()), str(root))
+                        button = next(b for b in buttons(prompt) if b["text"] == choice)
+                        hit = root.winfo_containing(button.winfo_rootx() + button.winfo_width() // 2,
+                                                    button.winfo_rooty() + button.winfo_height() // 2)
+                        self.assertIs(hit, button)
+                        button.invoke()
+                    finally:
+                        for dialog in dialogs:
+                            if dialog.winfo_exists():
+                                dialog.destroy()
+
+                box = editor.listbox
+                box.selection_clear(0, "end")
+                box.selection_set(editor.rows.index(1))
+                root.after(150, respond)
+                box.event_generate("<<ListboxSelect>>")
+                self.assertIsNone(root.grab_current())
+                self.assertEqual(box.curselection(), (editor.rows.index(editor.row),))
+
+            editor.config.insert("end", "\n# draft")
+            switch("Cancel")
+            self.assertEqual(editor.row, 0)
+            self.assertTrue(editor.text().endswith("# draft"))
+            switch("No")
+            self.assertEqual(editor.row, 1)
+            editor.show(0)
+            self.assertEqual(editor.text(), "contrast=13")
+            editor.config.insert("end", "\n# saved")
+            switch("Yes")
+            self.assertEqual(editor.row, 1)
+            self.assertEqual(editor.store.current["presets"][0]["text"], "contrast=13\n# saved")
+
     def test_themed_confirmation_and_native_fallback(self):
         with self.running_editor() as editor:
             root = editor.root

@@ -14,15 +14,21 @@ def _prompt(kind, title, message, parent):
 
     owner = parent.winfo_toplevel()
     colors = app.colors
-    scrim = app.make(tk.Toplevel, owner, bg=colors.overlay, takefocus=False)
-    scrim.withdraw()
-    scrim.overrideredirect(True)
-    scrim.transient(owner)
+    # XWayland can stack an override-redirect window above the managed
+    # dialog and ignore its alpha. Use only the modal transient on Linux.
+    scrim = None
+    if sys.platform == "win32":
+        scrim = app.make(tk.Toplevel, owner, bg=colors.overlay, takefocus=False)
+        scrim.withdraw()
+        scrim.overrideredirect(True)
+        scrim.transient(owner)
     window = app.make(tk.Toplevel, owner, bg=colors.elevated)
     window.withdraw()
     window.title(title)
     if owner.winfo_viewable():
         window.transient(owner)
+        if sys.platform.startswith("linux"):
+            window.attributes("-type", "dialog")
     window.resizable(False, False)
 
     view = Viewport(window, app, fit=True)
@@ -73,14 +79,18 @@ def _prompt(kind, title, message, parent):
         else:
             scrim.withdraw()
 
-    window.bind("<<AppearanceChanged>>", update_scrim)
-    owner_binding = owner.bind("<Configure>", update_scrim, add="+")
+    if scrim is not None:
+        window.bind("<<AppearanceChanged>>", update_scrim)
+        owner_binding = owner.bind("<Configure>", update_scrim, add="+")
     try:
-        update_scrim()
+        if scrim is not None:
+            update_scrim()
         window.update_idletasks()
         view.resize()
         # Tk's dialog helpers also handle off-screen placement and nested grabs.
         window.tk.call("tk::PlaceWindow", window, "widget", owner)
+        if sys.platform.startswith("linux"):
+            window.lift()
         window.tk.call("tk::SetFocusGrab", window, primary)
         window.wait_window()
     finally:
@@ -89,8 +99,9 @@ def _prompt(kind, title, message, parent):
         except tk.TclError:  # Closing the whole app also destroys its Tcl commands.
             owner_exists = False
         if owner_exists:
-            owner.unbind("<Configure>", owner_binding)
-            scrim.destroy()
+            if scrim is not None:
+                owner.unbind("<Configure>", owner_binding)
+                scrim.destroy()
             window.tk.call("tk::RestoreFocusGrab", window, primary)
     return result
 
