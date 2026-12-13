@@ -24,7 +24,19 @@ Use appearance.py semantic Colors, Appearance.make/configure, shared ttk styles,
 
 The owner authorizes automatic fetches, safe fast-forwards and normal reviewed pushes only to **public JramJAM/JAM-Plezy-Companion main**. Honor local-only requests. Contributors use their own workflow. Never publish the private predecessor master or its descendants. Routine sync excludes tags and releases. Never bypass hooks or rewrite history.
 
+On Windows follow these steps. On Linux use the shared Linux workflow below.
+
 1. For authorized work check `git status --short --branch` and run `python -I -B .github/tools/sync_main.py` from the root with GitHub CLI authenticated as the owner. It checks the public identity, default branch, origin URLs, upstream and shared history. Review and validate any outgoing work before adding new work. Preserve unrelated work on local-only references.
 2. Review .github/tools/git_privacy.py before first use and after updates. Run `python -I -B .github/tools/git_privacy.py --install` after review, moving the checkout or changing Python. Use Git with configurable hooks (tested with Git for Windows 2.56). Verify `git hook list` for pre-commit, commit-msg and pre-push. Preserve the additional local history safeguard. The guard compares against local settings only. Never print real presets, show associations or TailShots destinations. Only visually reviewed documentation captures with pinned paths and SHA-256 hashes may pass the binary guard.
 3. Review ignored and tracked files, staged changes and commit message. Use a short imperative subject. Both identities must use GitHub no-reply addresses. If missing, set a repository-local name and ID-based no-reply email for the authenticated owner.
 4. Run the sync check again. Inspect all paths and `git log --format=fuller -p -m origin/main..HEAD` privately, including intermediate changes. Stop for unsafe content, access errors, destination changes or divergence. After review run `python -I -B .github/tools/sync_main.py --publish <reviewed-full-commit-ID>`. Confirm matching tips, clean status and zero counts with `git rev-list --left-right --count 'HEAD...@{upstream}'`.
+
+## Shared Linux workflow
+
+For the owner's linked Linux checkout, run these steps automatically on authorized development and synchronization tasks. Skip them for read-only requests. Use the existing Windows procedure on Windows.
+
+1. From the project root, check status, current branch, upstream and origin URLs. Set `helper="${CODEX_HOME:-$HOME/.codex}/shared/project_sync.py"`. Run `python3 -I -B "$helper"` before editing. It verifies the repository, fetches, fast-forwards when safe and installs or verifies the reviewed local hooks. Preserve custom hooks. Stop on conflicts or an unrecognized scanner.
+2. Review staged files and identities, test affected behavior, then commit only the task. Run the helper again. After the privacy checks pass, inspect every outgoing commit, message, file and binary in the reported range. Check for private data known only on other computers. Keep profiles local.
+3. For the exact reviewed range run `python3 -I -B "$helper" --publish BASE TIP` with the two full commit IDs. Verify the shared branch matches GitHub. Never force, skip protection or publish unrelated work. Keep local commits pending if access, validation or review fails.
+
+The shared helper runs the pinned Companion guard with standard Git hooks. On Linux the guard checks Plezy and editor profiles under XDG configuration and data directories and any configured APPDATA and LOCALAPPDATA locations. Run the LinuxProfiles test with `python3 -I -B .github/tools/test_git_privacy.py LinuxProfiles -v`.

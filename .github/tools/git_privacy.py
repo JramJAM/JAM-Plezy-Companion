@@ -5,7 +5,7 @@ from functools import lru_cache
 import hashlib
 import json
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shlex
 import subprocess
@@ -27,7 +27,7 @@ SCREENSHOTS = {
     "docs/screenshots/themes.png": "348850b3a4e6fa90aa0c63f434b48af02e5cdc81fea245943377d20627ec431c",
 }
 PRIVATE_TEXT = re.compile(
-    r"\b[a-z]:[\\/]+users[\\/]+|https?://[^/\s]+@|"
+    r"\b[a-z]:[\\/]+users[\\/]+|/(?:home/[^/\s]+/|root/)|https?://[^/\s]+@|"
     r"\b(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----",
     re.IGNORECASE,
 )
@@ -62,10 +62,31 @@ def normalize(value):
     return value.replace("\r\n", "\n").replace("\r", "\n").strip().casefold()
 
 
+def profile_locations():
+    if sys.platform == "win32":
+        return [(Path(os.environ["APPDATA"]), Path(os.environ["LOCALAPPDATA"]))]
+    home = Path.home()
+    config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
+    data = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
+    roots = [(config, data), (data, config)]
+    if os.getenv("APPDATA") or os.getenv("LOCALAPPDATA"):
+        roots.append((Path(os.getenv("APPDATA") or config), Path(os.getenv("LOCALAPPDATA") or data)))
+    if any(not root.is_absolute() for pair in roots for root in pair):
+        raise ValueError("Profile directories must be absolute.")
+    return roots
+
+
 def private_values():
-    """Read only local profile files. Never use private values as Git arguments."""
-    profile = Path(os.environ["APPDATA"]) / "com.edde746/Plezy"
-    editor = Path(os.environ["LOCALAPPDATA"]) / "Plezy MPV Preset Editor"
+    """Inspect each local profile. Never use private values as Git arguments."""
+    patterns, texts = [], set()
+    for roaming, local in profile_locations():
+        pattern, protected = profile_values(roaming / "com.edde746/Plezy", local / "Plezy MPV Preset Editor")
+        patterns.append(pattern.pattern)
+        texts.update(protected)
+    return re.compile("|".join(patterns), re.MULTILINE), texts
+
+
+def profile_values(profile, editor):
     journal = read_settings(editor / "changes.json")
     screenshots = journal.get("screenshots", {})
     host = screenshots.get("host", "").strip().rstrip(":")
@@ -74,6 +95,9 @@ def private_values():
     folder = PureWindowsPath(screenshots.get("folder") or "")
     if folder.is_absolute() and folder.name:
         settings.update((str(folder), folder.as_posix()))
+    native = PurePosixPath(screenshots.get("folder") or "")
+    if native.is_absolute() and native.name:
+        settings.add(str(native))
     records = []
     for path in (profile / "shared_preferences.json", editor / "previous-mpv-settings.json"):
         prefs = read_settings(path)
@@ -185,7 +209,9 @@ def check_changes(values, commit=None):
         if path != "App/modern-color-schemes.json" and re.search(
                 r"\.(?:json|conf)(?:[.~]|$)|\.(?:bak|old)$", path, re.I):
             raise SystemExit("Git blocked a settings or backup file.")
-        _, _, old, new, _ = header.decode().split()
+        _, mode, old, new, _ = header.decode().split()
+        if mode not in ("100644", "100755"):
+            raise SystemExit("Git blocked a symbolic link or nested repository.")
         if path.startswith("docs/screenshots/"):
             digest = hashlib.sha256(git("cat-file", "blob", new)).hexdigest()
             if SCREENSHOTS.get(path) != digest:

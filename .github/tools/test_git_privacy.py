@@ -11,9 +11,30 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sync_main
+import git_privacy
 
 
 GUARD = Path(__file__).resolve().with_name("git_privacy.py")
+
+
+class LinuxProfiles(unittest.TestCase):
+    def test_xdg_without_windows_variables(self):
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                "XDG_CONFIG_HOME": temp, "XDG_DATA_HOME": temp}, clear=True), \
+                patch.object(sys, "platform", "linux"):
+            with patch.object(git_privacy.Path, "home", return_value=Path(temp)):
+                git_privacy.check_text("clean", git_privacy.private_values())
+                editor = Path(temp) / "Plezy MPV Preset Editor"
+                editor.mkdir()
+                journal = editor / "changes.json"
+                journal.write_text(json.dumps({"active_name": "Fixture preset",
+                                               "screenshots": {"folder": "/tmp/fixture-images"}}))
+                for value in ("Fixture preset", "/tmp/fixture-images", "/" + "home/fixture/file"):
+                    with self.assertRaises(SystemExit):
+                        git_privacy.check_text(value, git_privacy.private_values())
+                journal.write_text("{")
+                with self.assertRaises(ValueError):
+                    git_privacy.private_values()
 
 
 class GitFixture(unittest.TestCase):
@@ -24,7 +45,8 @@ class GitFixture(unittest.TestCase):
         self.repo = root / "working copy"
         self.repo.mkdir()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        self.env.update(APPDATA=str(root), LOCALAPPDATA=str(root), GIT_ALLOW_PROTOCOL="file",
+        self.env.update(APPDATA=str(root), LOCALAPPDATA=str(root), XDG_CONFIG_HOME=str(root),
+                        XDG_DATA_HOME=str(root), GIT_ALLOW_PROTOCOL="file",
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(root / "empty-config"))
 
         self.device = "fixture-receiver.invalid"
