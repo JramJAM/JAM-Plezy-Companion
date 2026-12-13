@@ -104,6 +104,7 @@ class WindowsAppearanceNotifications:
 
     def attach(self, event):
         if event.widget is self.root and not self.hwnd:
+            c.windll.user32.GetAncestor.restype = w.HWND
             hwnd = w.HWND(c.windll.user32.GetAncestor(w.HWND(self.root.winfo_id()), 2))
             if hwnd and self.controls.SetWindowSubclass(hwnd, self.proc, 1, 0):
                 self.hwnd = hwnd
@@ -158,8 +159,11 @@ def read_resources(winrt):
     else:
         dark = not setting(personalize, "AppsUseLightTheme", 1)
         bg, fg = (system[1], system[0]) if dark else system[:2]
+    scale = setting("Accessibility", "TextScaleFactor", 100)
+    if type(scale) is not int or not 100 <= scale <= 400:
+        scale = 100  # Ignore malformed registry values without changing Windows settings.
     return Resources(dark, bool(hc.flags & 1), bool(setting(personalize, "EnableTransparency", 1)),
-                     setting("Accessibility", "TextScaleFactor", 100), bg, fg,
+                     scale, bg, fg,
                      tuple(winrt.get(i, system[4]) for i in (5, 6, 7, 8, 4, 3, 2)), system)
 
 
@@ -187,10 +191,21 @@ class Colors:
                 values[role + "_bg"] = values["bg"]
             values["panel_" + role + "_bg"] = values[role + "_bg"] if custom else values["panel"]
         values["alternate_text"] = values["panel_text"]
-        values["slider_hover"] = values["alternate_row"] if custom else values["accent"]
-        values["sidebar_disabled"] = values["disabled"]
-        if custom and contrast(values["disabled"], values["sidebar"]) < 4.5:
-            values["sidebar_disabled"] = values["sidebar_text"]
+
+        def readable(foreground, surface, fallback, minimum=4.5):
+            if contrast(values[foreground], values[surface]) >= minimum:
+                return values[foreground]
+            return values[fallback]
+
+        # Controls must stay distinguishable even when Windows supplies a very
+        # light accent or a contrast theme gives borders and backgrounds the same color.
+        values["slider_hover"] = readable("alternate_row" if custom else "accent", "strong", "bg", 3)
+        values["opacity_hover"] = readable("select", "bg", "text", 3)
+        values["scroll_hover"] = readable("select", "input", "input_text", 3)
+        values["scroll_pressed"] = readable("pressed", "input", "input_text", 3)
+        values["sidebar_disabled"] = readable("disabled", "sidebar", "sidebar_text")
+        values["input_disabled"] = readable("disabled", "input", "input_text")
+        values["panel_disabled"] = readable("disabled", "panel", "caption")
         # Some schemes deliberately give adjacent surfaces the same swatch.
         values["alternate_border"] = (values["strong"] if values["alternate_row"] == values["row"]
                                       else values["border"])
@@ -218,7 +233,8 @@ class Colors:
                           muted=blend(bg, text, .76), accent=accent, select=button, selected=button_text,
                           button=button, button_text=button_text, border=blend(bg, text, .45),
                           warn=text, disabled=blend(bg, text, .58), hover=button, caption=text)
-        values.update(focus=values["accent"], strong=values["border"], pressed=values["button"],
+        strong = values["border"] if contrast(values["border"], values["input"]) >= 3 else values["text"]
+        values.update(focus=values["accent"], strong=strong, pressed=values["button"],
                       success=values["accent"], error=values["warn"], information=values["accent"])
         values.update(sidebar_text=values["caption"], sidebar_focus=values["focus"],
                       input_text=values["text"], input_border=values["strong"],
@@ -245,6 +261,23 @@ class Appearance:
         self.bindings = weakref.WeakKeyDictionary()
         self.fonts = {}
         root.bind_all("<Map>", self.on_map, add="+")
+        self.scale_focus = root.register(self.scale_takes_focus)
+        for control in ("TButton", "TCheckbutton"):
+            if not root.bind_class(control, "<Return>"):
+                root.bind_class(control, "<Return>", self.activate_button)
+
+    @staticmethod
+    def activate_button(event):
+        # Keep existing widget shortcuts and modified key combinations intact.
+        if (isinstance(event.widget, (ttk.Button, ttk.Checkbutton))
+                and not event.state & (0x1 | 0x4 | 0x20000) and not event.widget.bind("<Return>")):
+            event.widget.invoke()
+            return "break"
+
+    def scale_takes_focus(self, name):
+        # Classic Tk scales use virtual arrow events that Tab traversal misses.
+        widget = self.root.nametowidget(name)
+        return widget.winfo_viewable() and widget["state"] != "disabled"
 
     def configure_styles(self):
         root = self.root
@@ -259,19 +292,20 @@ class Appearance:
                         bordercolor=colors.border, lightcolor=colors.panel, darkcolor=colors.border,
                         selectbackground=colors.select, selectforeground=colors.selected,
                         focuscolor=colors.focus, arrowcolor=colors.text)
-        style.map(".", foreground=[("disabled", colors.disabled)],
+        style.map(".", foreground=[("disabled", colors.panel_disabled)],
                   background=[("disabled", colors.panel), ("active", colors.panel)],
                   selectbackground=[("!focus", colors.select)], selectforeground=[("!focus", colors.selected)])
         style.configure("TEntry", bordercolor=colors.input_border, foreground=colors.input_text,
                         fieldbackground=colors.input, insertcolor=colors.input_text)
         style.map("TEntry", lightcolor=[("focus", colors.focus)], bordercolor=[("focus", colors.focus)],
+                  foreground=[("disabled", colors.input_disabled)], fieldbackground=[("disabled", colors.input)],
                   background=[("readonly", colors.input)])
         style.map("TCombobox", bordercolor=[("focus", colors.focus)], background=[("active", colors.panel)],
-                  arrowcolor=[("disabled", colors.disabled)])
+                  arrowcolor=[("disabled", colors.panel_disabled)])
         style.configure("TButton", background=colors.secondary_button, foreground=colors.secondary_button_text, bordercolor=colors.strong,
                         lightcolor=colors.panel, darkcolor=colors.panel, padding=(12, 7), font=self.typeface())
         style.map("TButton", background=[("disabled", colors.panel), ("pressed", colors.pressed), ("active", colors.select)],
-                  foreground=[("disabled", colors.disabled), ("pressed", colors.pressed_text), ("active", colors.selected)],
+                  foreground=[("disabled", colors.panel_disabled), ("pressed", colors.pressed_text), ("active", colors.selected)],
                   lightcolor=[("pressed", colors.pressed_text)], darkcolor=[("pressed", colors.pressed_text)],
                   bordercolor=[("disabled", colors.border), ("focus", colors.focus)],
                   focuscolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
@@ -281,7 +315,7 @@ class Appearance:
                         focuscolor=colors.button_text, lightcolor=colors.button, darkcolor=colors.button,
                         bordercolor=colors.strong)
         style.map("Accent.TButton", background=[("disabled", colors.panel), ("pressed", colors.pressed), ("active", colors.hover)],
-                  foreground=[("disabled", colors.disabled), ("pressed", colors.pressed_text),
+                  foreground=[("disabled", colors.panel_disabled), ("pressed", colors.pressed_text),
                               ("active", colors.hover_text), ("!disabled", colors.button_text)],
                   focuscolor=[("pressed", colors.pressed_text), ("active", colors.hover_text)],
                   lightcolor=[("disabled", colors.panel), ("pressed", colors.pressed_text)],
@@ -293,12 +327,19 @@ class Appearance:
         style.configure("Selected.Accent.TButton", bordercolor=colors.selected_border)
         style.configure("App.TCheckbutton", background=colors.bg, foreground=colors.text, font=self.typeface())
         style.map("App.TCheckbutton", background=[("active", colors.bg)])
+        line = self.typeface().metrics("linespace")
         style.configure("TCombobox", foreground=colors.input_text, fieldbackground=colors.input, background=colors.panel,
-                        bordercolor=colors.input_border, arrowcolor=colors.muted, lightcolor=colors.border, darkcolor=colors.border, padding=3)
-        style.map("TCombobox", foreground=[("disabled", colors.disabled), ("readonly", colors.input_text)], fieldbackground=[("readonly", colors.input)],
+                        bordercolor=colors.input_border, arrowcolor=colors.panel_muted, lightcolor=colors.border,
+                        darkcolor=colors.border, padding=3, arrowsize=max(14, round(line * .75)))
+        style.map("TCombobox", foreground=[("disabled", colors.input_disabled), ("readonly", colors.input_text)],
+                  fieldbackground=[("disabled", colors.input), ("readonly", colors.input)],
+                  lightcolor=[("focus", colors.focus)],
                   selectbackground=[("readonly", colors.input)], selectforeground=[("readonly", colors.input_text)])
-        style.configure("Treeview", rowheight=self.typeface().metrics("linespace") + 6)
+        style.configure("ComboboxPopdownFrame", background=colors.input, bordercolor=colors.input_border,
+                        lightcolor=colors.input, darkcolor=colors.input)
+        style.configure("Treeview", rowheight=line + 6)
         style.configure("TCheckbutton", indicatorbackground=colors.input, indicatorforeground=colors.input_text,
+                        indicatorsize=max(14, round(line * .75)),
                         upperbordercolor=colors.input_border, lowerbordercolor=colors.input_border)
         style.map("TCheckbutton", indicatorbackground=[("selected", colors.select)],
                   indicatorforeground=[("selected", colors.selected)])
@@ -311,9 +352,10 @@ class Appearance:
         for orientation in ("Vertical", "Horizontal"):
             scrollbar = orientation + ".TScrollbar"
             style.configure(scrollbar, background=colors.strong, troughcolor=colors.input, bordercolor=colors.input,
-                            lightcolor=colors.strong, darkcolor=colors.strong, arrowcolor=colors.input, arrowsize=10)
-            style.map(scrollbar, background=[("pressed", colors.pressed), ("active", colors.select)],
-                      arrowcolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
+                            lightcolor=colors.strong, darkcolor=colors.strong, arrowcolor=colors.input,
+                            arrowsize=max(14, round(line * .7)))
+            style.map(scrollbar, background=[("pressed", colors.scroll_pressed), ("active", colors.scroll_hover)],
+                      arrowcolor=[("pressed", colors.input), ("active", colors.input)])
 
         style.configure("Sidebar.TCheckbutton", background=colors.sidebar, foreground=colors.sidebar_text,
                         focuscolor=colors.sidebar_focus, font=self.typeface(),
@@ -325,7 +367,7 @@ class Appearance:
         style.configure("Treeview", background=colors.row, fieldbackground=colors.row, foreground=colors.text,
                         bordercolor=colors.input_border)
         style.map("Treeview", background=[("selected", colors.select)], foreground=[("selected", colors.selected)],
-                  bordercolor=[("focus", colors.focus)])
+                  bordercolor=[("focus", colors.focus)], lightcolor=[("focus", colors.focus)])
         style.configure("Treeview.Heading", foreground=colors.caption, background=colors.panel, font=self.typeface(bold=True))
         style.map("Treeview.Heading", background=[("active", colors.select)], foreground=[("active", colors.selected)])
 
@@ -334,19 +376,32 @@ class Appearance:
         if factory in (tk.Scale, tk.Text, tk.Entry, tk.Listbox):
             options.setdefault("font", self.typeface())
             options.setdefault("highlightcolor", colors.focus)
-            options.setdefault("highlightbackground", colors.strong)
+            options["highlightthickness"] = max(2, options.get("highlightthickness", 0))
+            options.setdefault("highlightbackground", colors.bg)
         if factory in (tk.Text, tk.Entry, tk.Listbox):
             options.setdefault("selectbackground", colors.select)
             options.setdefault("selectforeground", colors.selected)
         if factory is tk.Scale:
-            options.setdefault("troughcolor", colors.strong)
-            options.setdefault("activebackground", colors.slider_hover)
+            options.setdefault("takefocus", self.scale_focus)
+            if options.get("bg") is colors.accent:  # Opacity uses an accent thumb.
+                options.update(troughcolor=colors.bg, activebackground=colors.opacity_hover)
+            else:
+                options.setdefault("troughcolor", colors.strong)
+                options.setdefault("activebackground", colors.slider_hover)
         if factory is tk.Text:
             options.setdefault("inactiveselectbackground", colors.select)
         if factory is tk.Entry:
-            options.setdefault("disabledforeground", colors.disabled)
+            options["disabledforeground"] = colors.panel_disabled
             options.setdefault("disabledbackground", colors.panel)
+        # Many themes assign the same swatch to both input borders and focus.
+        # Trade flat padding for a thicker outline to keep geometry unchanged.
+        outline = factory is tk.Entry or (factory is tk.Label and options.get("takefocus"))
+        if outline:
+            options.update(highlightthickness=1, borderwidth=2)
         widget = factory(parent, **options)
+        if outline:
+            widget.bind("<FocusIn>", lambda e: e.widget.configure(highlightthickness=3, borderwidth=0), add="+")
+            widget.bind("<FocusOut>", lambda e: e.widget.configure(highlightthickness=1, borderwidth=2), add="+")
         self.track(widget, options)
         return widget
 

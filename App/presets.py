@@ -6,6 +6,8 @@ import os
 import tempfile
 from datetime import datetime, timezone
 
+from settings_validation import InvalidSetting, checked_json, validate_document, validate_local
+
 
 ACTIVE = "mpv_config_text"
 PRESETS = "mpv_config_presets"
@@ -16,37 +18,60 @@ MAX_SWITCHER_OPACITY = 100
 
 
 def legacy_text(entries):
+    if not isinstance(entries, list) or any(
+        not isinstance(item, dict) or not isinstance(item.get("key"), str)
+        or not isinstance(item.get("value", ""), str) or not isinstance(item.get("isEnabled", True), bool)
+        for item in entries
+    ):
+        raise ValueError("Check the legacy configuration entries.")
     return "\n".join(
         ("" if item.get("isEnabled", True) else "#") + item["key"] + "=" + item.get("value", "")
-        for item in entries if isinstance(item, dict) and item.get("key")
+        for item in entries if item["key"]
     )
 
 
 def read_json(raw):
-    return json.loads(raw.decode("utf-8-sig"))
+    return checked_json(raw.decode("utf-8-sig"))
+
+
+def _list_field(value):
+    # Plezy normally stores an encoded JSON list. Preserve native lists too.
+    if value is None or value == "":
+        return []
+    values = checked_json(value) if isinstance(value, str) else value
+    if not isinstance(values, list):
+        raise ValueError("Expected a list of settings.")
+    return values
 
 
 def read_mpv(raw):
-    prefs = read_json(raw)
-    if not isinstance(prefs, dict):
-        raise ValueError("Plezy’s preferences must contain a JSON object.")
-    active = prefs.get(ACTIVE)
-    if active is None:
-        active = legacy_text(json.loads(prefs.get(LEGACY) or "[]"))
-    presets = json.loads(prefs.get(PRESETS) or "[]")
-    if not isinstance(active, str) or not isinstance(presets, list):
-        raise ValueError("Plezy’s MPV settings use an unrecognized format.")
-    for preset in presets:
-        if not isinstance(preset, dict) or not isinstance(preset.get("name"), str):
-            raise ValueError("Plezy’s MPV preset library contains an invalid entry.")
-        if "text" not in preset and "entries" in preset:
-            preset["text"] = legacy_text(preset["entries"])
-        if not isinstance(preset.get("text"), str):
-            raise ValueError("A Plezy preset is missing its configuration text.")
-    return {"active": active, "presets": presets}
+    try:
+        prefs = read_json(raw)
+        if not isinstance(prefs, dict):
+            raise ValueError("Expected a settings object.")
+        active = prefs.get(ACTIVE)
+        if active is None:
+            active = legacy_text(_list_field(prefs.get(LEGACY)))
+        presets = _list_field(prefs.get(PRESETS))
+        for preset in presets:
+            if isinstance(preset, dict) and "text" not in preset and "entries" in preset:
+                preset["text"] = legacy_text(preset["entries"])
+        document = {"active": active, "presets": presets}
+        validate_document(document)
+        return document
+    except ValueError as error:
+        raise ValueError("Could not read Plezy’s shared_preferences.json. Close Plezy and retry. "
+                         "If the problem continues, keep a copy and restore your last good preferences.") from error
 
 
-def atomic_write(path, raw):
+def _read_optional(path):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def atomic_write(path, raw, *, before_replace=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
@@ -54,6 +79,8 @@ def atomic_write(path, raw):
             file.write(raw)
             file.flush()
             os.fsync(file.fileno())
+        if before_replace is not None:
+            before_replace()
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
@@ -61,7 +88,7 @@ def atomic_write(path, raw):
 
 
 def json_bytes(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def new_preset(name, text):
@@ -84,6 +111,24 @@ def preset_row(presets, reference):
 def switcher_references(switcher):
     for section in ("favorites", "comparison", "shows", "defaults"):
         yield from switcher.get(section, {}).values()
+
+
+def _linked_reference(preset, switcher, pending):
+    reference = preset_reference(preset)
+    if not pending:
+        return reference
+    for saved in switcher_references(switcher):
+        if preset_row([preset], saved) == 0 and "previous_name" in saved:
+            reference["previous_name"] = saved["previous_name"]
+            return reference
+    # A favorite or show may be linked for the first time *after* a queued rename.
+    # Only infer its old name if the creation time identifies exactly one original.
+    created = reference["createdAt"]
+    if created:
+        originals = [p for p in pending["before"]["presets"] if p.get("createdAt") == created]
+        if len(originals) == 1 and originals[0]["name"] != reference["name"]:
+            reference["previous_name"] = originals[0]["name"]
+    return reference
 
 
 def option_line(line):
@@ -137,14 +182,34 @@ class Conflict(ValueError):
 
 class Store:
     def __init__(self, preferences, journal, is_running):
+        self.backup = journal.with_name("previous-mpv-settings.json")
+        paths = (preferences, journal, self.backup)
+        if len({path.resolve() for path in paths}) != len(paths):
+            raise ValueError("Plezy preferences, companion settings and the MPV backup need separate files.")
         self.preferences = preferences
         self.journal = journal
         self.is_running = is_running
         self.reload()
 
     def reload(self):
-        self.disk = read_mpv(self.preferences.read_bytes())
-        self.local = read_json(self.journal.read_bytes()) if self.journal.exists() else {}
+        disk = read_mpv(self.preferences.read_bytes())
+        raw = _read_optional(self.journal)
+        try:
+            local = read_json(raw) if raw is not None else {}
+            validate_local(local)
+        except ValueError as error:
+            hint = str(error) if isinstance(error, InvalidSetting) else "Check the file format."
+            raise ValueError(f"Could not read the companion’s changes.json. {hint} Keep a copy of this file, "
+                             "then repair or restore it before reopening the companion. "
+                             "See Troubleshooting in the user guide.") from error
+        if hasattr(self, "_journal_raw") and self._journal_raw != raw:
+            raise OSError("Companion settings changed outside this window. Keep a copy of any edits and reopen.")
+        self.disk, self.local, self._journal_raw = disk, local, raw
+
+    def save_window(self, bounds):
+        if not isinstance(bounds, list) or len(bounds) != 4 or any(type(n) is not int for n in bounds):
+            raise OSError("Could not save the window position.")
+        self._save_local({**self.local, "window": bounds})
 
     def set_theme(self, choice):
         self._save_local({**self.local, "appearance_theme": choice})
@@ -200,14 +265,17 @@ class Store:
         return self.local.get("switcher", {}).get("preset_override", False)
 
     def configure_global_subtitles(self, enabled, settings):
-        self._save_local({**self.local, "global_subtitles": {"enabled": enabled, "settings": settings}})
+        if isinstance(settings, dict):
+            settings = {**(self.global_subtitles.get("settings") or {}), **settings}
+        override = {**self.global_subtitles, "enabled": enabled, "settings": settings}
+        self._save_local({**self.local, "global_subtitles": override})
 
     def save_subtitles(self, show, settings):
         entries = self.subtitles.copy()
         if settings is None:
             entries.pop(show, None)
         else:
-            entries[show] = settings
+            entries[show] = {**entries.get(show, {}), **settings} if isinstance(settings, dict) else settings
         self._save_local({**self.local, "subtitles": entries})
 
     def configure_screenshots(self, host, folder):
@@ -268,97 +336,118 @@ class Store:
         if preset is None:
             references.pop(key, None)
         else:
-            reference = preset_reference(preset)
-            if self.pending:
-                for saved in switcher_references(self.local.get("switcher", {})):
-                    if preset_row([preset], saved) == 0 and "previous_name" in saved:
-                        reference["previous_name"] = saved["previous_name"]
-                        break
-            references[key] = reference
+            references[key] = _linked_reference(preset, self.local.get("switcher", {}), self.pending)
         self.configure_switcher(**{section: references})
 
+    def check_journal(self):
+        if _read_optional(self.journal) != self._journal_raw:
+            raise OSError("The companion’s changes.json was changed outside this window. "
+                          "Copy any unsaved edits and reopen the companion before trying again.")
+
     def _save_local(self, local):
-        atomic_write(self.journal, json_bytes(local))
-        self.local = local
+        try:
+            validate_local(local)
+            raw = json_bytes(local)
+        except (TypeError, ValueError, RecursionError) as error:
+            raise OSError("Could not save invalid settings. Your previous settings are unchanged.") from error
+        atomic_write(self.journal, raw, before_replace=self.check_journal)
+        self.local, self._journal_raw = local, raw
 
     def stage(self, before, after, active_name, renamed_row=None, show_choice=None):
         if before != self.current:
             raise Conflict("The preset library changed. Reload it and try again.")
+        validate_document(after)
         base = self.pending["before"] if self.pending else self.disk
         local = {**self.local, "active_name": active_name, "active_text": after["active"]}
         local.pop("pending", None)
         if after != base:
-            local["pending"] = {"before": base, "after": after}
+            local["pending"] = {"before": base, "after": copy.deepcopy(after)}
         if renamed_row is not None and "switcher" in local:
             switcher = copy.deepcopy(local["switcher"])
             for reference in switcher_references(switcher):
                 if preset_row(before["presets"], reference) == renamed_row:
                     reference.setdefault("previous_name", reference["name"])
                     reference["name"] = after["presets"][renamed_row]["name"]
+                    if reference["name"] == reference["previous_name"]:
+                        del reference["previous_name"]
             local["switcher"] = switcher
         if show_choice:
             show_key, row = show_choice
             switcher = dict(local.get("switcher", {}))
-            reference = preset_reference(after["presets"][row])
-            for saved in switcher_references(switcher):
-                if preset_row(after["presets"], saved) == row and "previous_name" in saved:
-                    reference["previous_name"] = saved["previous_name"]
-                    break
+            reference = _linked_reference(after["presets"][row], switcher, local.get("pending"))
             switcher["shows"] = {**switcher.get("shows", {}), show_key: reference}
             local["switcher"] = switcher
         self._save_local(local)
 
     def discard(self):
+        # Do not remove a recoverable queue if the replacement cannot be read.
+        disk = read_mpv(self.preferences.read_bytes())
         local = copy.deepcopy({key: value for key, value in self.local.items()
-                               if key in ("switcher", "launch_options", "subtitles", "global_subtitles",
-                                          "screenshots", "show_titles", "appearance_theme", "theme")})
+                               if key not in ("pending", "active_name", "active_text")})
         for reference in switcher_references(local.get("switcher", {})):
             reference["name"] = reference.pop("previous_name", reference["name"])
         self._save_local(local)
-        self.reload()
+        self.disk = disk
+
+    def _write_preferences(self, raw, disk, updates):
+        prefs = read_json(raw)
+        # The recovery file deliberately excludes unrelated Plezy settings.
+        backup = json_bytes({key: prefs[key] for key in (ACTIVE, PRESETS, LEGACY) if key in prefs})
+        if "active" in updates:
+            prefs[ACTIVE] = updates["active"]
+        if "presets" in updates:
+            presets = updates["presets"]
+            prefs[PRESETS] = presets if isinstance(prefs.get(PRESETS), list) else json_bytes(presets).decode("utf-8")
+        proposed = json_bytes(prefs)
+        if read_mpv(proposed) != {**disk, **updates}:
+            raise Conflict("Plezy’s new settings could not be verified. Queued changes were kept.")
+        if _read_optional(self.backup) != backup:
+            atomic_write(self.backup, backup)
+            if self.backup.read_bytes() != backup:
+                raise Conflict("Could not verify the MPV backup. Queued changes were kept.")
+        if self.is_running():
+            return None
+
+        def check_source():
+            self.check_journal()
+            if self.is_running() or self.preferences.read_bytes() != raw:
+                raise Conflict("Plezy reopened or changed its preferences. Queued changes were kept.")
+
+        atomic_write(self.preferences, proposed, before_replace=check_source)
+        verified = read_mpv(self.preferences.read_bytes())
+        if any(verified[key] != value for key, value in updates.items()):
+            raise Conflict("The saved settings could not be verified. Queued changes were kept.")
+        return verified
 
     def flush(self):
         if not self.pending or self.is_running():
             return False
+        self.check_journal()
         raw = self.preferences.read_bytes()
         disk = read_mpv(raw)
         before, after = self.pending["before"], self.pending["after"]
         updates = {}
-        for key in before:
+        for key in ("active", "presets"):
             if before[key] == after[key] or disk[key] == after[key]:
                 continue
             if disk[key] != before[key]:
                 raise Conflict("Plezy changed the same MPV settings. Queued changes were kept.")
             updates[key] = after[key]
         if updates:
-            prefs = read_json(raw)
-            if "active" in updates:
-                prefs[ACTIVE] = updates["active"]
-            if "presets" in updates:
-                prefs[PRESETS] = json_bytes(updates["presets"]).decode("utf-8")
-            # Back up only the MPV fields, keeping unrelated preferences out of the backup.
-            backup = {key: prefs_value for key, prefs_value in read_json(raw).items()
-                      if key in (ACTIVE, PRESETS, LEGACY)}
-            atomic_write(self.journal.with_name("previous-mpv-settings.json"), json_bytes(backup))
-            if self.is_running():
+            disk = self._write_preferences(raw, disk, updates)
+            if disk is None:
                 return False
-            if self.preferences.read_bytes() != raw:
-                raise Conflict("Plezy’s preferences changed during the save. Queued changes were kept.")
-            atomic_write(self.preferences, json_bytes(prefs))
-            verified = read_mpv(self.preferences.read_bytes())
-            if any(verified[key] != value for key, value in updates.items()):
-                raise Conflict("The saved settings could not be verified. Queued changes were kept.")
-            disk = verified
         name = self.selected_name if disk["active"] == after["active"] else None
-        self.disk = disk
         local = copy.deepcopy(self.local)
         local.update(active_name=name, active_text=disk["active"])
         del local["pending"]
         for reference in switcher_references(local.get("switcher", {})):
             reference.pop("previous_name", None)
         switcher = local.get("switcher", {})
-        if "shows" in switcher:
+        if "shows" in switcher and "presets" in updates:
             switcher["shows"] = {key: ref for key, ref in switcher["shows"].items()
-                                 if preset_row(disk["presets"], ref) is not None}
+                                 if preset_row(before["presets"], ref) is None
+                                 or preset_row(disk["presets"], ref) is not None}
         self._save_local(local)
+        self.disk = disk
         return True

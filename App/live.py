@@ -42,6 +42,7 @@ class LivePlayer:
         self.baseline = {}
         self.last_request = None
         self.last_result = None
+        self.cancelled = False
         self.detector = ShowDetector(preferences)
 
     def poll(self, pids, startup, desired, subtitles=None, global_settings=None):
@@ -108,7 +109,7 @@ class LivePlayer:
         self.last_request = None
 
     def update(self, pids, startup, desired, subtitles=None, global_settings=None):
-        if not pids or not self.enabled(startup) or not self.enabled(desired):
+        if self.cancelled or not pids or not self.enabled(startup) or not self.enabled(desired):
             self.disconnect()
             return "off", ()
         if self.pipe is not None:
@@ -159,7 +160,10 @@ class LivePlayer:
             state = self.pipe.command("get_property", CORE_STATE)
         except MpvError:
             state = None
-        if isinstance(state, dict) and isinstance(state.get("applied"), dict) and isinstance(state.get("baseline"), dict):
+        if (isinstance(state, dict) and isinstance(state.get("applied"), dict)
+                and isinstance(state.get("baseline"), dict)
+                and not MANAGED_OPTIONS.intersection(state["applied"])
+                and all(isinstance(value, str) for value in state["applied"].values())):
             self.applied, self.baseline = state["applied"], state["baseline"]
         else:
             self.applied, self.baseline = live_options(startup), {}
@@ -187,6 +191,8 @@ class LivePlayer:
             except MpvError:
                 pass
         for key in dict.fromkeys([*target, *self.applied]):
+            if self.cancelled:
+                break
             if self.applied.get(key) == target.get(key):
                 continue
             if key in PLEZY_PROPERTIES:

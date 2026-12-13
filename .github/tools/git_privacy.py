@@ -2,6 +2,7 @@
 
 from collections import Counter
 from functools import lru_cache
+import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -14,6 +15,17 @@ import sys
 # The last reviewed shared commit. New branches can include this history.
 REVIEWED = "d5e8c749d62953dca068f495b2ce2e3a1f9b36a6"
 EVENTS = ("pre-commit", "commit-msg", "pre-push")
+# Exact captures approved after visual review. Never allow arbitrary binary images.
+SCREENSHOTS = {
+    "docs/screenshots/compact.png": "06a57f87d0d23a04c1bd2a44786a8a488b773d31a57665444a9f9373c265e5ab",
+    "docs/screenshots/modules.png": "235258ce65fa583e56be1bc810acfbdd5667c6723c92eba17672f3cfa13b067f",
+    "docs/screenshots/presets.png": "27e050c09fab06ae9a0e9f64637d0586c0a5409bdfa45592fee7d8d69934dac3",
+    "docs/screenshots/shows.png": "17216eab4522cad0e30f737a0fb24209409e2cc11343e2f8e002941b949eec16",
+    "docs/screenshots/subtitles.png": "f48330046d0cddcdac84f2efff8b617ccf7ff6e1559fdd5226ab551e4430a5a8",
+    "docs/screenshots/switcher.png": "81f78279585532e0ab79a1aa7d9e7450db0d50d6d3562b2799f14c034721843b",
+    "docs/screenshots/tailshots.png": "559d97a53e21325b03da1c3509fe2fe32b6b4110987200d20da38ebb028e084b",
+    "docs/screenshots/themes.png": "348850b3a4e6fa90aa0c63f434b48af02e5cdc81fea245943377d20627ec431c",
+}
 PRIVATE_TEXT = re.compile(
     r"\b[a-z]:[\\/]+users[\\/]+|https?://[^/\s]+@|"
     r"\b(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----",
@@ -66,7 +78,13 @@ def private_values():
     for path in (profile / "shared_preferences.json", editor / "previous-mpv-settings.json"):
         prefs = read_settings(path)
         settings.add(prefs.get("mpv_config_text"))
-        records.extend(json.loads(prefs.get("mpv_config_presets") or "[]"))
+        legacy = prefs.get("mpv_config_entries") or []
+        records.append({"entries": json.loads(legacy) if isinstance(legacy, str) else legacy})
+        presets = prefs.get("mpv_config_presets") or []
+        records.extend(json.loads(presets) if isinstance(presets, str) else presets)
+    for section in (journal.get("show_titles", {}), journal.get("subtitles", {}),
+                    journal.get("switcher", {}).get("shows", {})):
+        settings.update(key for key in section if key.startswith("["))
     for library in (journal.get("pending") or {}).values():
         settings.add(library.get("active"))
         records.extend(library.get("presets", []))
@@ -130,7 +148,8 @@ def is_settings(value):
     if not isinstance(value, dict):
         return False
     fields = {"mpv_config_presets", "mpv_config_text", "mpv_config_entries", "active_text",
-              "screenshots", "show_titles", "switcher", "pending"}
+              "screenshots", "show_titles", "switcher", "pending", "active_name", "launch_options",
+              "subtitles", "global_subtitles", "appearance_theme"}
     return (bool(fields.intersection(value))
             or ("host" in value and ("folder" in value or "delete_after_sending" in value))
             or ("name" in value and ("text" in value or "entries" in value))
@@ -167,6 +186,11 @@ def check_changes(values, commit=None):
                 r"\.(?:json|conf)(?:[.~]|$)|\.(?:bak|old)$", path, re.I):
             raise SystemExit("Git blocked a settings or backup file.")
         _, _, old, new, _ = header.decode().split()
+        if path.startswith("docs/screenshots/"):
+            digest = hashlib.sha256(git("cat-file", "blob", new)).hexdigest()
+            if SCREENSHOTS.get(path) != digest:
+                raise SystemExit("Git blocked an unreviewed screenshot.")
+            continue
         content = blob(new)
         # A renamed profile should still be caught on a computer with no settings.
         try:

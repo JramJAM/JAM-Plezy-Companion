@@ -2,6 +2,9 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from viewport import Viewport
+from windows import work_area
+
 
 def _prompt(kind, title, message, parent):
     app = getattr(parent._root(), "appearance", None)
@@ -21,17 +24,20 @@ def _prompt(kind, title, message, parent):
         window.transient(owner)
     window.resizable(False, False)
 
-    body = app.make(tk.Frame, window, bg=colors.elevated)
+    view = Viewport(window, app, fit=True)
+    app.configure(view.body, bg=colors.elevated)
+    body = app.make(tk.Frame, view.body, bg=colors.elevated)
     body.pack(fill="x", padx=20, pady=(20, 16))
     symbol, role = {"showerror": ("!", "error"), "showinfo": ("i", "information")}.get(kind, ("?", "warn"))
     icon = app.make(tk.Label, body, font=app.typeface(14, bold=True), width=2)
     app.configure_status(icon, symbol, role)
     icon.pack(side="left", anchor="n", padx=(0, 12))
-    wrap = min(app.typeface().measure("0") * 54, owner.winfo_screenwidth() * 2 // 3)
+    left, _, right, _ = work_area(owner)
+    wrap = min(app.typeface().measure("0") * 54, (right - left) * 2 // 3)
     app.make(tk.Label, body, text=message, wraplength=wrap, justify="left",
              font=app.typeface(), bg=colors.elevated, fg=colors.caption).pack(side="left")
 
-    actions = app.make(tk.Frame, window, bg=colors.elevated)
+    actions = app.make(tk.Frame, view.body, bg=colors.elevated)
     actions.pack(anchor="e", padx=16, pady=(0, 16))
     options = [("Yes", True), ("No", False)] if kind.startswith("ask") else [("OK", "ok")]
     if kind == "askyesnocancel":
@@ -70,6 +76,8 @@ def _prompt(kind, title, message, parent):
     owner_binding = owner.bind("<Configure>", update_scrim, add="+")
     try:
         update_scrim()
+        window.update_idletasks()
+        view.resize()
         # Tk's dialog helpers also handle off-screen placement and nested grabs.
         window.tk.call("tk::PlaceWindow", window, "widget", owner)
         window.tk.call("tk::SetFocusGrab", window, primary)

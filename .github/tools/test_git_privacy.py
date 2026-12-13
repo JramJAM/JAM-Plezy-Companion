@@ -79,6 +79,26 @@ class GitPrivacyTests(GitFixture):
         self.git("add", "notes.txt")
         self.git("commit", "-m", "Add notes", blocked=True)
 
+    def test_unreviewed_images_and_native_preset_lists(self):
+        image = self.repo / "docs/screenshots/sample.png"
+        image.parent.mkdir(parents=True)
+        image.write_bytes(b"\x89PNG\r\n\x1a\n\0")
+        self.git("add", "docs/screenshots/sample.png")
+        self.git("commit", "-m", "Add unreviewed screenshot", blocked=True)
+        self.git("restore", "--staged", "--", "docs/screenshots/sample.png")
+        self.preferences.write_text(json.dumps({"mpv_config_presets": [self.preset]}))
+        self.git("commit", "--allow-empty", "-m", self.preset["name"], blocked=True)
+
+    def test_legacy_settings_and_partial_journals(self):
+        legacy = [{"key": "fixture-setting", "value": "synthetic-value"}]
+        self.preferences.write_text(json.dumps({"mpv_config_entries": json.dumps(legacy)}))
+        self.git("commit", "--allow-empty", "-m", "fixture-setting=synthetic-value", blocked=True)
+        for field in ("launch_options", "active_name", "subtitles", "global_subtitles", "appearance_theme"):
+            (self.repo / "copy.txt").write_text(json.dumps({field: {}}))
+            self.git("add", "copy.txt")
+            self.git("commit", "-m", "Add local data", blocked=True)
+            self.git("restore", "--staged", "--", "copy.txt")
+
     def test_staged_copies_and_commit_message(self):
         for path, text in (("changes.json", "{}"), ("copy.txt", self.preferences.read_text()),
                            ("notes.md", self.device.upper()), ("notes.md", self.preset["text"]),
@@ -146,12 +166,15 @@ class MainSyncTests(GitFixture):
         self.git("push", "-u", "origin", "main")
         self.start = self.git("rev-parse", "HEAD")
         self.remote = self.git("remote", "get-url", "origin")
+        self.account = sync_main.REPO.split("/")[0]
         self.metadata = dict(node_id=sync_main.REPO_ID, full_name=sync_main.REPO, visibility="public",
                              default_branch="main", archived=False)
         run = sync_main.run
 
         def local_only(*args):
             if args[0] == "gh":
+                if args == ("gh", "api", "user"):
+                    return json.dumps({"login": self.account})
                 self.assertEqual(args, ("gh", "api", f"repos/{sync_main.REPO}"))
                 return json.dumps(self.metadata)
             return run(*args)
@@ -205,6 +228,10 @@ class MainSyncTests(GitFixture):
         self.assertEqual(self.git("rev-parse", "origin/main"), remote)
 
     def test_wrong_destination_branch_and_unrelated_history(self):
+        self.account = "another-account"
+        with self.assertRaisesRegex(SystemExit, "account"):
+            sync_main.sync()
+        self.account = sync_main.REPO.split("/")[0]
         self.metadata["visibility"] = "private"
         with self.assertRaisesRegex(SystemExit, "public"):
             sync_main.sync()

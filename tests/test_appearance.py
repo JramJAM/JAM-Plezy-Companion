@@ -12,13 +12,43 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
 from appearance import Colors, WinRTColors, blend, contrast, read_resources
 from editor import Editor
 from presets import Store
 
 
 class WindowsAppearanceTests(unittest.TestCase):
+    def test_invalid_windows_text_scale_uses_safe_default(self):
+        source = WinRTColors()
+        try:
+            for value in (None, "large", True, -1, 0, 2**32 - 1):
+                with self.subTest(value=value), patch("appearance.setting", return_value=value):
+                    self.assertEqual(read_resources(source).scale, 100)
+        finally:
+            source.close()
+
+    def test_control_contrast_with_extreme_windows_colors(self):
+        source = WinRTColors()
+        try:
+            system = read_resources(source)
+        finally:
+            source.close()
+        for dark in (False, True):
+            bg, text = ("#000000", "#ffffff") if dark else ("#ffffff", "#000000")
+            system_colors = (bg, text, bg, text, text, bg, bg, bg)
+            for high_contrast in (False, True):
+                with self.subTest(dark=dark, high_contrast=high_contrast):
+                    colors = Colors(replace(system, dark=dark, high_contrast=high_contrast, background=bg,
+                                            foreground=text, accents=(bg,) * 7, system=system_colors))
+                    for surface, ink in ((colors.input, colors.strong), (colors.input, colors.scroll_hover),
+                                         (colors.input, colors.scroll_pressed), (colors.strong, colors.slider_hover),
+                                         (colors.bg, colors.opacity_hover)):
+                        self.assertGreaterEqual(contrast(surface, ink), 3)
+                    for surface, ink in ((colors.input, colors.input_disabled), (colors.panel, colors.panel_disabled),
+                                         (colors.sidebar, colors.sidebar_disabled)):
+                        self.assertGreaterEqual(contrast(surface, ink), 4.5)
+
     def test_windows_resources(self):
         source = WinRTColors()
         try:

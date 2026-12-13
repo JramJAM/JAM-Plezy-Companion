@@ -8,13 +8,18 @@ import sqlite3
 import time
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from settings_validation import valid_text
+
 
 def media_locator(raw):
     if not isinstance(raw, str) or not raw:
         return None
     if ntpath.isabs(raw):
         return "file", ntpath.normcase(raw), ""
-    url = urlsplit(raw)
+    try:
+        url = urlsplit(raw)
+    except ValueError:
+        return None
     path = unquote(url.path)
     if url.scheme == "file":
         path = "//" + url.netloc + path if url.netloc else path.lstrip("/")
@@ -32,42 +37,71 @@ def media_locator(raw):
     return None
 
 
+def _cache_object(raw):
+    try:
+        data = json.loads(raw)
+    except (ValueError, TypeError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _records(items):
+    if isinstance(items, list):
+        yield from (item for item in items if isinstance(item, dict))
+
+
+def _identity(value):
+    return (valid_text(value) and bool(value)) or type(value) is int
+
+
+def _title(value):
+    return value if valid_text(value) else None
+
+
+def _part_matches(part, value, kind):
+    if kind == "part":
+        return part.get("key") == value
+    path = part.get("file")
+    return isinstance(path, str) and ntpath.normcase(path) == value
+
+
 def resolve_show(database, locator):
     kind, value, host = locator
     machine = re.search(r"(?:^|\.)([0-9a-f]{40})\.plex\.direct$", host or "")
     matches = {}
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=.1)) as db:
+        deadline = time.monotonic() + 2
+        db.set_progress_handler(lambda: time.monotonic() >= deadline, 5000)
         # Direct-play Plex URLs use a part key instead of the episode rating key.
         # Filter candidate JSON before decoding full records and verify exact matches.
         needle = ntpath.basename(value) if kind == "file" else value
         for cache_key, raw in db.execute(
             "SELECT cache_key, data FROM api_cache WHERE instr(lower(data), lower(?)) > 0", (needle,)
         ):
+            if not isinstance(cache_key, str):
+                continue
             scope, _, endpoint = cache_key.partition(":/")
             server = scope.split("/")[0]
             if machine and server.casefold() != machine[1]:
                 continue
-            data = json.loads(raw)
-            if not isinstance(data, dict):
-                continue
-            if "MediaContainer" in data:
-                for item in data["MediaContainer"].get("Metadata", []):
+            data = _cache_object(raw)
+            if isinstance(data.get("MediaContainer"), dict):
+                for item in _records(data["MediaContainer"].get("Metadata")):
                     if kind == "plex":
                         hit = str(item.get("ratingKey")) == value
                     elif kind in ("file", "part"):
-                        hit = any((part.get("key") == value if kind == "part" else
-                                   ntpath.normcase(part.get("file") or "") == value)
-                                  for media in item.get("Media", []) for part in media.get("Part", []))
+                        hit = any(_part_matches(part, value, kind)
+                                  for media in _records(item.get("Media")) for part in _records(media.get("Part")))
                     else:
                         continue
                     if hit:
                         series = item.get("grandparentRatingKey") if item.get("type") == "episode" else None
-                        matches[server, series] = item.get("grandparentTitle")
+                        matches[server, series if _identity(series) else None] = _title(item.get("grandparentTitle"))
             elif kind == "item" and endpoint:
-                for item in data.get("Items", [data]):
+                for item in _records(data.get("Items", [data])):
                     if str(item.get("Id", "")).casefold() == value.casefold():
                         series = item.get("SeriesId") if item.get("Type") == "Episode" else None
-                        matches[server, series] = item.get("SeriesName")
+                        matches[server, series if _identity(series) else None] = _title(item.get("SeriesName"))
         if kind == "file" and not matches:
             for server, series in db.execute(
                 "SELECT server_id, grandparent_rating_key FROM downloaded_media "
@@ -76,30 +110,31 @@ def resolve_show(database, locator):
                 matches[server, series] = None
     if len(matches) == 1:
         (server, series), name = next(iter(matches.items()))
-        if server and series:
+        if _identity(server) and _identity(series):
             return json.dumps([server, str(series)], separators=(",", ":")), name or "Downloaded series"
     return None
 
 
-def cached_show_titles(database, missing):
+def cached_show_titles(database, missing, stop=None):
     """Recover names for older associations saved without show titles."""
     found = {}
     if not missing or not database.is_file():
         return found
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=.1)) as db:
+        if stop is not None:
+            db.set_progress_handler(stop.is_set, 5000)
         for key, raw in db.execute("SELECT cache_key, data FROM api_cache"):
+            if stop is not None and stop.is_set():
+                break
+            if not isinstance(key, str):
+                continue
             server = key.partition(":/")[0].split("/")[0]
-            try:
-                data = json.loads(raw)
-            except ValueError:
-                continue
-            if not isinstance(data, dict):
-                continue
-            container = data.get("MediaContainer") or {}
+            data = _cache_object(raw)
+            container = data.get("MediaContainer")
+            if not isinstance(container, dict):
+                container = {}
             items = container.get("Metadata") or data.get("Items") or [data]
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
+            for item in _records(items):
                 if item.get("type") == "show":
                     series, title = item.get("ratingKey"), item.get("title")
                 elif item.get("Type") == "Series":
@@ -108,7 +143,7 @@ def cached_show_titles(database, missing):
                     series, title = item["SeriesId"], item.get("SeriesName")
                 else:
                     series, title = item.get("grandparentRatingKey"), item.get("grandparentTitle")
-                if series and title:
+                if _identity(series) and _title(title):
                     identity = json.dumps([server, str(series)], separators=(",", ":"))
                     if identity in missing:
                         found[identity] = title

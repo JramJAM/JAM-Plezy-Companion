@@ -3,6 +3,7 @@
 import ctypes
 from ctypes import wintypes as w
 from dataclasses import dataclass
+import hashlib
 import json
 import msvcrt
 import subprocess
@@ -36,6 +37,8 @@ next_process = api(kernel, "Process32NextW", w.BOOL, w.HANDLE, ctypes.POINTER(Pr
 close_handle = api(kernel, "CloseHandle", w.BOOL, w.HANDLE)
 create_mutex = api(kernel, "CreateMutexW", w.HANDLE, w.LPVOID, w.BOOL, w.LPCWSTR)
 pipe_owner = api(kernel, "GetNamedPipeServerProcessId", w.BOOL, w.HANDLE, ctypes.POINTER(w.ULONG))
+pipe_state = api(kernel, "SetNamedPipeHandleState", w.BOOL, w.HANDLE, ctypes.POINTER(w.DWORD),
+                 w.LPVOID, w.LPVOID)
 peek_pipe = api(kernel, "PeekNamedPipe", w.BOOL, w.HANDLE, w.LPVOID, w.DWORD,
                w.LPVOID, ctypes.POINTER(w.DWORD), w.LPVOID)
 enum_callback = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
@@ -49,6 +52,10 @@ unregister_hotkey = api(user, "UnregisterHotKey", w.BOOL, w.HWND, ctypes.c_int)
 map_virtual_key = api(user, "MapVirtualKeyW", w.UINT, w.UINT, w.UINT)
 get_key_name = api(user, "GetKeyNameTextW", ctypes.c_int, w.LONG, w.LPWSTR, ctypes.c_int)
 get_key_state = api(user, "GetKeyState", w.SHORT, ctypes.c_int)
+monitor_from_rect = api(user, "MonitorFromRect", w.HANDLE, ctypes.POINTER(w.RECT), w.DWORD)
+monitor_info = api(user, "GetMonitorInfoW", w.BOOL, w.HANDLE, w.LPVOID)
+process_session = api(kernel, "ProcessIdToSessionId", w.BOOL, w.DWORD, ctypes.POINTER(w.DWORD))
+current_process_id = api(kernel, "GetCurrentProcessId", w.DWORD)
 subclass_callback = ctypes.WINFUNCTYPE(w.LPARAM, w.HWND, w.UINT, w.WPARAM, w.LPARAM,
                                       ctypes.c_size_t, ctypes.c_size_t)
 set_subclass = api(controls, "SetWindowSubclass", w.BOOL, w.HWND, subclass_callback,
@@ -64,6 +71,43 @@ VK_F1 = 0x70
 MODIFIER_KEYS = {0x10: MOD_SHIFT, 0x11: MOD_CONTROL, 0x12: MOD_ALT, 0x5B: MOD_WIN, 0x5C: MOD_WIN}
 MODIFIER_NAMES = {MOD_CONTROL: "Ctrl", MOD_SHIFT: "Shift", MOD_ALT: "Alt", MOD_WIN: "Win"}
 RESERVED_HOTKEYS = {0x5B, 0x5C, 0x7B}  # Windows logo keys alone and F12
+
+
+class MonitorInfo(ctypes.Structure):
+    _fields_ = [("size", w.DWORD), ("monitor", w.RECT), ("work", w.RECT), ("flags", w.DWORD)]
+
+
+def work_area(window, rect=None):
+    """Find the nearest available work area, even after a display is unplugged."""
+    if rect is None:
+        x, y = window.winfo_rootx(), window.winfo_rooty()
+        rect = x, y, x + window.winfo_width(), y + window.winfo_height()
+    monitor = monitor_from_rect(ctypes.byref(w.RECT(*rect)), 2)
+    info = MonitorInfo()
+    info.size = ctypes.sizeof(info)
+    if monitor and monitor_info(monitor, ctypes.byref(info)):
+        return info.work.left, info.work.top, info.work.right, info.work.bottom
+    return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight()
+
+
+def restore_window(root, saved):
+    valid = (isinstance(saved, list) and len(saved) == 4
+             and all(type(n) is int and abs(n) < 100000 for n in saved)
+             and saved[2] > 0 and saved[3] > 0)
+    x, y, width, height = saved if valid else (0, 0, 1200, 710)
+    left, top, right, bottom = work_area(root, (x, y, x + width, y + height))
+    # Tk geometry specifies the client size but includes the frame in its position.
+    max_width = max(1, right - left - 32)
+    max_height = max(1, bottom - top - 64)
+    root.minsize(min(550, max_width), min(380, max_height))
+    width = min(max(550, width), max_width)
+    height = min(max(380, height), max_height)
+    if not valid:
+        x = left + (right - left - width) // 2
+        y = top + (bottom - top - height) // 2
+    x = max(left, min(x, right - width - 24))
+    y = max(top, min(y, bottom - height - 48))
+    root.geometry(f"{width}x{height}+{x}+{y}")
 
 
 @dataclass(frozen=True)
@@ -143,6 +187,9 @@ class PresetHotkeys:
 
 
 def plezy_pids():
+    session, other = w.DWORD(), w.DWORD()
+    if not process_session(current_process_id(), ctypes.byref(session)):
+        raise ctypes.WinError(ctypes.get_last_error())
     handle = snapshot_processes(2, 0)
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -155,15 +202,24 @@ def plezy_pids():
         pids = set()
         while found:
             if entry.exe.lower() == "plezy.exe":
-                pids.add(entry.pid)
+                if not process_session(entry.pid, ctypes.byref(other)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                if other.value == session.value:
+                    pids.add(entry.pid)
             found = next_process(handle, ctypes.byref(entry))
+        if ctypes.get_last_error() != 18:  # ERROR_NO_MORE_FILES
+            raise ctypes.WinError(ctypes.get_last_error())
         return pids
     finally:
         close_handle(handle)
 
 
-def single_instance():
-    handle = create_mutex(None, False, "Local\\PlezyMpvPresetEditor")
+def single_instance(fixture=None):
+    name = "Local\\PlezyMpvPresetEditor"
+    if fixture is not None:
+        name += "-fixture-" + hashlib.sha256(str(fixture).casefold().encode()).hexdigest()
+    ctypes.set_last_error(0)
+    handle = create_mutex(None, False, name)
     last_error = ctypes.get_last_error()
     if not handle:
         raise ctypes.WinError(last_error)
@@ -209,6 +265,10 @@ class Pipe:
         if not pipe_owner(self.handle, ctypes.byref(self.pid)) or self.pid.value not in allowed_pids:
             self.close()
             raise OSError("The MPV connection is owned by a different process.")
+        # PIPE_NOWAIT also keeps writes bounded if the player stops consuming commands.
+        if not pipe_state(self.handle, ctypes.byref(w.DWORD(1)), None, None):
+            self.close()
+            raise OSError("Could not configure the MPV connection.")
         self.buffer = bytearray()
         self.request = 0
 
@@ -225,23 +285,31 @@ class Pipe:
         self.request += 1
         request = json.dumps({"command": list(command), "request_id": self.request}, ensure_ascii=False)
         payload = memoryview(request.encode("utf-8") + b"\n")
+        deadline = time.monotonic() + 1.25
         while payload:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("MPV did not accept the command.")
             written = self.file.write(payload)
             if not written:
-                raise OSError("Could not write to the MPV connection.")
+                time.sleep(.01)
+                continue
             payload = payload[written:]
-        deadline = time.monotonic() + 1.25
         while time.monotonic() < deadline:
             while b"\n" in self.buffer:
                 line, _, self.buffer = self.buffer.partition(b"\n")
                 reply = json.loads(line.decode("utf-8", errors="replace"))
+                if not isinstance(reply, dict):
+                    raise OSError("Invalid MPV response.")
                 if reply.get("request_id") == self.request:
                     if reply.get("error") != "success":
                         raise MpvError(reply.get("error", "MPV rejected the setting"))
                     return reply.get("data")
             count = self.available()
             if count:
-                self.buffer.extend(self.file.read(min(count, 65536)))
+                chunk = self.file.read(min(count, 65536))
+                if not chunk or len(self.buffer) + len(chunk) > 8 * 1024 * 1024:
+                    raise OSError("Incomplete or oversized MPV response.")
+                self.buffer.extend(chunk)
             else:
                 time.sleep(0.01)
         raise TimeoutError("MPV stopped responding.")

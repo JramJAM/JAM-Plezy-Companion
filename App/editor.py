@@ -17,14 +17,15 @@ from theme_picker import ThemePicker
 from show_library import ShowLibrary, subtitle_description
 from screenshots import Screenshots
 from live import LivePlayer
-from shows import ShowDetector
+from switcher import FloatingSwitcher
+from viewport import Viewport
 from presets import (
-    FAVORITE_COUNT, MAX_SWITCHER_OPACITY, MIN_SWITCHER_OPACITY, Store,
+    FAVORITE_COUNT, Store,
     new_preset, option_lines, preset_reference, preset_row, text_key, update_options,
 )
 from windows import (
-    MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, MODIFIER_KEYS, RESERVED_HOTKEYS, VK_F1,
-    KeyboardShortcut, PresetHotkeys, close_handle, get_key_state, launch, plezy_pids, request_close, single_instance,
+    MOD_CONTROL, MOD_SHIFT, VK_F1,
+    KeyboardShortcut, PresetHotkeys, close_handle, launch, plezy_pids, request_close, restore_window, single_instance,
 )
 
 APP_NAME = "JAM Plezy Companion"
@@ -47,383 +48,13 @@ LAUNCH_OPTIONS = {
 }
 
 
-class ComparisonKeyRecorder:
-    @property
-    def colors(self):
-        return self.switcher.colors
-
-    def __init__(self, switcher, current):
-        self.switcher = switcher
-        self.appearance = switcher.appearance
-        self.candidate = None
-        self.modifier = None
-        self.listening = True
-        self.window = window = self.appearance.make(tk.Toplevel, switcher.window, bg=self.colors.bg)
-        window.withdraw()
-        window.title("A/B global key")
-        window.transient(switcher.window)
-        window.resizable(False, False)
-        window.protocol("WM_DELETE_WINDOW", lambda: switcher.finish_key_recorder(False))
-        area = self.appearance.make(tk.Frame, window, bg=self.colors.bg)
-        area.pack(fill="both", padx=14, pady=12)
-        label = switcher.editor.label
-        label(area, "Press a key or shortcut", size=12, bold=True).pack(fill="x")
-        self.field = self.appearance.make(tk.Label, area, text="Listening…", font=self.appearance.typeface(), bg=self.colors.input, fg=self.colors.accent, width=34,
-                              padx=8, pady=8, takefocus=True, highlightbackground=self.colors.input_border,
-                              highlightcolor=self.colors.focus, highlightthickness=1)
-        self.field.pack(fill="x", pady=(7, 2))
-        self.field.bind("<KeyPress>", self.press)
-        self.field.bind("<KeyRelease>", self.release)
-        self.field.bind("<Button-1>", self.restart)
-        self.hint = label(area, "", color=self.colors.muted, size=9)
-        self.hint.configure(wraplength=270, justify="left")
-        self.hint.pack(fill="x", pady=(0, 10))
-        self.hint.configure(text=f"Current key  ·  {current.label if current else 'Off'}")
-
-        actions = self.appearance.make(tk.Frame, area, bg=self.colors.bg)
-        actions.pack(fill="x")
-        off = ttk.Button(actions, text="Turn off", command=lambda: switcher.finish_key_recorder(True))
-        off.pack(side="left")
-        if current is None:
-            off.state(["disabled"])
-        self.save = ttk.Button(actions, text="Save key", style="Accent.TButton", state="disabled",
-                               command=lambda: switcher.finish_key_recorder(True, self.candidate))
-        self.save.pack(side="right")
-        ttk.Button(actions, text="Cancel", command=lambda: switcher.finish_key_recorder(False)).pack(
-            side="right", padx=(0, 6))
-        self.save.bind("<Return>", lambda _: self.save.invoke())
-
-    def open(self):
-        self.window.deiconify()
-        self.window.wait_visibility()
-        self.window.grab_set()
-        self.field.focus_force()
-
-    def restart(self, _event):
-        self.candidate = self.modifier = None
-        self.listening = True
-        self.field.configure(text="Listening…")
-        self.appearance.configure(self.hint, text="Press the key you want to use.", fg=self.colors.muted)
-        self.save.state(["disabled"])
-        self.field.focus_set()
-
-    def press(self, event):
-        if not self.listening:
-            return None
-        key = event.keycode
-        if not 0 < key < 0xFF or key in (0xE5, 0xE7):  # IME processing and Unicode injection
-            return "break"
-        # Tk reports Shift, Ctrl and Alt as they were when the event was generated.
-        modifiers = (MOD_SHIFT if event.state & 0x1 else 0) | (MOD_CONTROL if event.state & 0x4 else 0)
-        if event.state & 0x20000:
-            modifiers |= MOD_ALT
-        if get_key_state(0x5B) < 0 or get_key_state(0x5C) < 0:
-            modifiers |= MOD_WIN
-        if modifier := MODIFIER_KEYS.get(key):
-            self.modifier = KeyboardShortcut(key, modifier) if not modifiers & ~modifier else None
-        else:
-            self.modifier = None
-            self.capture(KeyboardShortcut(key, modifiers))
-        return "break"
-
-    def release(self, event):
-        if self.listening and self.modifier and self.modifier.key == event.keycode:
-            self.capture(self.modifier)
-            self.modifier = None
-            return "break"
-        return None
-
-    def capture(self, key):
-        if key.key in RESERVED_HOTKEYS:
-            self.appearance.configure(self.hint, text=f"Windows reserves {key.label}. Press a different key.", fg=self.colors.warn)
-            return
-        self.candidate = key
-        self.listening = False
-        self.field.configure(text=key.label)
-        self.appearance.configure(self.hint, text="Click the key to record again.", fg=self.colors.muted)
-        self.save.state(["!disabled"])
-
-
-class FloatingSwitcher:
-    @property
-    def colors(self):
-        return self.editor.colors
-
-    def __init__(self, editor):
-        self.editor = editor
-        self.appearance = editor.appearance
-        self.key_recorder = None
-        self.opacity_job = None
-        self.window = window = self.appearance.make(tk.Toplevel, editor.root, bg=self.colors.bg)
-        window.withdraw()
-        window.title("Conf Edit Switcher")
-        window.attributes("-topmost", True, "-toolwindow", True)
-        window.resizable(False, False)
-        window.protocol("WM_DELETE_WINDOW", self.hide)
-        width = round(window.winfo_fpixels("3.3i"))
-        inner_width = width - 24
-        self.full = container = self.appearance.make(tk.Frame, window, bg=self.colors.bg)
-        container.grid(row=0, column=0, padx=12, pady=10)
-        container.columnconfigure(0, minsize=inner_width, weight=1)
-
-        header = self.appearance.make(tk.Frame, container, bg=self.colors.bg)
-        header.grid(sticky="ew")
-        heading = self.appearance.make(tk.Frame, header, bg=self.colors.bg)
-        heading.pack(side="left", anchor="n")
-        editor.label(heading, "Preset switcher", size=12, bold=True).pack(anchor="w")
-        ttk.Button(heading, text="Compact mode", command=lambda: self.set_compact(True)).pack(anchor="w", pady=(4, 0))
-        actions = self.appearance.make(tk.Frame, header, bg=self.colors.bg)
-        actions.pack(side="right")
-        ttk.Button(actions, text="Open editor", command=editor.show_editor).pack(fill="x")
-        self.launch_button = ttk.Button(actions, text="Launch Plezy", command=lambda: editor.open_plezy(window))
-        self.launch_button.pack(fill="x", pady=(5, 0))
-        self.selection = editor.label(container, "", color=self.colors.accent, size=11, bold=True)
-        self.selection.configure(wraplength=inner_width, justify="left")
-        self.selection.grid(sticky="ew", pady=(9, 0))
-        self.subtitle_source = tk.StringVar(window)
-        subtitle_label = editor.label(container, "", size=9)
-        subtitle_label.configure(textvariable=self.subtitle_source, wraplength=inner_width, justify="left")
-        subtitle_label.grid(sticky="ew")
-        self.status = editor.label(container, "", color=self.colors.muted, size=9)
-        self.status.configure(wraplength=inner_width, justify="left")
-        self.status.grid(sticky="ew", pady=(1, 9))
-
-        self.build_comparison(container, inner_width)
-
-        self.favorites = self.appearance.make(tk.Frame, container, bg=self.colors.bg)
-        self.favorites.grid(sticky="ew")
-        self.favorites.columnconfigure(0, weight=1)
-        self.empty = editor.label(self.favorites, "Select a preset in the editor and click Add favorite.",
-                                  color=self.colors.muted, size=9)
-        self.empty.configure(wraplength=inner_width, justify="left")
-        self.buttons = {}
-        self.visible_slots = None
-
-        self.shortcut_note = editor.label(container, "", color=self.colors.warn, size=9)
-        self.shortcut_note.configure(wraplength=inner_width, justify="left")
-        self.shortcut_note.grid(sticky="ew", pady=(2, 0))
-
-        editor.preset_override_checkbox(container, "Preset Global Override").grid(sticky="w", pady=(6, 0))
-        editor.global_override_checkbox(container, "Subtitle Global Override").grid(sticky="w")
-        footer = self.appearance.make(tk.Frame, container, bg=self.colors.bg)
-        footer.grid(sticky="ew", pady=(9, 0))
-        self.shortcut_var = tk.BooleanVar(window)
-        ttk.Checkbutton(footer, text="Global shortcuts", variable=self.shortcut_var,
-                        command=lambda: editor.set_shortcuts(self.shortcut_var.get()),
-                        style="App.TCheckbutton").pack(side="left")
-        editor.label(footer, "Opacity", color=self.colors.muted, size=9).pack(side="left", padx=(8, 3), anchor="e")
-        self.opacity_percent = editor.label(footer, "", color=self.colors.muted, size=9)
-        self.opacity_percent.configure(width=5, anchor="e")
-        self.opacity_percent.pack(side="right")
-        self.opacity = tk.IntVar(window, value=editor.store.switcher_opacity)
-        self.opacity_slider = self.appearance.make(tk.Scale, footer, from_=MIN_SWITCHER_OPACITY, to=MAX_SWITCHER_OPACITY,
-                                       orient="horizontal", variable=self.opacity, showvalue=False,
-                                       length=80, width=7, sliderlength=12, borderwidth=0,
-                                       bg=self.colors.accent, activebackground=self.colors.select, troughcolor=self.colors.border,
-                                       highlightthickness=0, sliderrelief="flat")
-        self.opacity_slider.pack(side="right", fill="x", expand=True)
-        self.apply_opacity()
-        self.opacity.trace_add("write", self.opacity_changed)
-        self.shortcut_note.grid_remove()
-        self.compact = self.appearance.make(tk.Frame, window, bg=self.colors.bg)
-        self.compact.grid(row=0, column=0, padx=7, pady=5)
-        self.compact.columnconfigure(0, weight=1)
-        self.compact_name = editor.label(self.compact, "", color=self.colors.accent, bold=True)
-        self.compact_name.configure(wraplength=round(inner_width * .62), justify="left")
-        self.compact_name.grid(row=0, column=0, sticky="w")
-        self.expand = ttk.Button(self.compact, text="Full switcher", command=lambda: self.set_compact(False))
-        self.expand.grid(row=0, column=1, sticky="e", padx=(4, 0))
-        subtitle_label = editor.label(self.compact, "", size=9)
-        subtitle_label.configure(textvariable=self.subtitle_source, wraplength=inner_width, justify="left")
-        subtitle_label.grid(row=1, columnspan=2, sticky="w")
-        self.compact_status = editor.label(self.compact, "", color=self.colors.muted, size=9)
-        self.compact_status.configure(wraplength=inner_width, justify="left")
-        self.compact_status.grid(row=2, columnspan=2, sticky="w")
-        self.compact_favorites = self.appearance.make(tk.Frame, self.compact, bg=self.colors.bg)
-        self.compact_favorites.grid(row=3, columnspan=2, sticky="ew")
-        for column in (0, 1):
-            self.compact_favorites.columnconfigure(column, weight=1, uniform="favorite")
-        self.compact_buttons = {}
-        self.compact_compare = ttk.Button(self.compact, command=editor.toggle_comparison)
-        self.compact_compare.grid(row=4, columnspan=2, sticky="ew", pady=(2, 0))
-        editor.preset_override_checkbox(self.compact, "Preset Global Override").grid(row=5, columnspan=2, sticky="w", pady=(2, 0))
-        editor.global_override_checkbox(self.compact, "Subtitle Global Override").grid(row=6, columnspan=2, sticky="w")
-        self.show_layout(editor.store.compact_mode)
-
-    def show_layout(self, compact):
-        visible, hidden = (self.compact, self.full) if compact else (self.full, self.compact)
-        hidden.grid_remove()
-        visible.grid()
-
-    def set_compact(self, compact):
-        try:
-            self.editor.store.configure_switcher(compact_mode=compact)
-        except OSError as error:
-            messagebox.showerror("Could not save switcher mode", str(error), parent=self.window)
-            return
-        self.show_layout(compact)
-
-    def apply_opacity(self):
-        opacity = self.opacity.get()
-        res = self.appearance.resources
-        available = res.transparent and not res.high_contrast
-        self.opacity_slider.configure(state="normal" if available else "disabled")
-        if not available:
-            opacity = 100
-        self.window.attributes("-alpha", opacity / 100)
-        self.opacity_percent.configure(text=f"{opacity}%")
-
-    def opacity_changed(self, *_):
-        self.apply_opacity()
-        if self.opacity_job is not None:
-            self.window.after_cancel(self.opacity_job)
-        self.opacity_job = self.window.after(250, self.save_opacity)
-
-    def save_opacity(self):
-        self.opacity_job = None
-        opacity = self.opacity.get()
-        if opacity != self.editor.store.switcher_opacity:
-            try:
-                self.editor.store.configure_switcher(opacity=opacity)
-            except OSError as error:
-                messagebox.showerror("Could not save switcher opacity", str(error), parent=self.window)
-
-    def flush_opacity(self):
-        if self.opacity_job is not None:
-            self.window.after_cancel(self.opacity_job)
-        self.save_opacity()
-
-    def hide(self):
-        self.flush_opacity()
-        self.window.withdraw()
-
-    def build_comparison(self, container, width):
-        editor = self.editor
-        panel = self.appearance.make(tk.Frame, container, bg=self.colors.panel, highlightbackground=self.colors.border, highlightthickness=1)
-        panel.grid(sticky="ew", pady=(0, 8))
-        body = self.appearance.make(tk.Frame, panel, bg=self.colors.panel)
-        body.pack(fill="x", padx=9, pady=8)
-        body.columnconfigure(1, weight=1)
-        editor.label(body, "A/B Toggle", bg=self.colors.panel, bold=True).grid(row=0, columnspan=2, sticky="w", pady=(0, 5))
-
-        self.preset_names = None
-        self.comparison_inputs = {}
-        for row, side in enumerate(("A", "B"), 1):
-            editor.label(body, side, bg=self.colors.panel, color=self.colors.muted, bold=True).grid(row=row, column=0, padx=(0, 8))
-            picker = ttk.Combobox(body, width=16, state="readonly", style="Switcher.TCombobox", font=self.appearance.typeface())
-            picker.grid(row=row, column=1, sticky="ew", pady=2)
-            picker.bind("<<ComboboxSelected>>",
-                        lambda _, side=side, picker=picker: editor.set_comparison_preset(side, picker.current() - 1))
-            self.comparison_inputs[side] = picker
-
-        actions = self.appearance.make(tk.Frame, body, bg=self.colors.panel)
-        actions.grid(row=3, columnspan=2, sticky="ew", pady=(6, 0))
-        self.compare_button = ttk.Button(actions, style="Accent.TButton", command=editor.toggle_comparison, width=12)
-        self.compare_button.pack(side="left")
-        self.key_button = ttk.Button(actions, text="Global key…", command=self.open_key_recorder)
-        self.key_button.pack(side="right")
-        self.key_label = editor.label(body, "", bg=self.colors.panel, color=self.colors.muted, size=9)
-        self.key_label.configure(wraplength=width - 20, justify="left")
-        self.comparison_note = editor.label(body, "", bg=self.colors.panel, color=self.colors.muted, size=9)
-        self.comparison_note.configure(wraplength=width - 20, justify="left")
-
-    def update_comparison(self, names, choices, target, key, unavailable):
-        if names != self.preset_names:
-            self.preset_names = names
-            values = ["Choose a preset"]
-            used = set(values)
-            for name in names:
-                label, suffix = name, 2
-                while label in used:
-                    label = f"{name} ({suffix})"
-                    suffix += 1
-                values.append(label)
-                used.add(label)
-            for picker in self.comparison_inputs.values():
-                picker.configure(values=values)
-        for side, picker in self.comparison_inputs.items():
-            index = choices.get(side, -1) + 1
-            if picker.current() != index:
-                picker.current(index)
-        if key:
-            self.key_label.configure(text="Global key  ·  " + key.label)
-            self.key_label.grid(row=4, columnspan=2, sticky="ew", pady=(4, 0))
-        else:
-            self.key_label.grid_remove()
-        self.compare_button.configure(text=f"Switch to {target}" if target else "Switch A/B",
-                                      state="normal" if target else "disabled")
-        self.compact_compare.configure(text=f"Switch to {target}" if target else "Switch A/B",
-                                       state="normal" if target else "disabled")
-        note = f"{key.label} is unavailable. Choose another key." if key and unavailable else ""
-        if not target:
-            note = "Choose two different presets."
-        if note:
-            self.appearance.configure(self.comparison_note, text=note, fg=self.colors.warn if unavailable else self.colors.muted)
-            self.comparison_note.grid(row=5, columnspan=2, sticky="ew", pady=(4, 0))
-        else:
-            self.comparison_note.grid_remove()
-
-    def open_key_recorder(self):
-        self.key_recorder = ComparisonKeyRecorder(self, self.editor.comparison_shortcut)
-        self.editor.sync_shortcuts()
-        self.key_recorder.open()
-
-    def finish_key_recorder(self, save, key=None):
-        recorder, self.key_recorder = self.key_recorder, None
-        recorder.window.destroy()
-        if save:
-            self.editor.set_comparison_key(key)
-        else:
-            self.editor.sync_shortcuts()
-            self.editor.update_status()
-
-    def update(self, slots, active, name, status, warning, shortcuts, unavailable):
-        self.selection.configure(text=name)
-        self.appearance.configure(self.status, text=status, fg=self.colors.warn if warning else self.colors.muted)
-        self.compact_name.configure(text=name)
-        self.appearance.configure(self.compact_status, text=status, fg=self.colors.warn if warning else self.colors.muted)
-        self.shortcut_var.set(shortcuts)
-        if unavailable:
-            keys = ", ".join(f"F{slot}" for slot in sorted(unavailable))
-            self.shortcut_note.configure(text="Ctrl+Shift unavailable for " + keys)
-            self.shortcut_note.grid(sticky="ew", pady=(2, 0))
-        else:
-            self.shortcut_note.grid_remove()
-        if slots != self.visible_slots:
-            for button, hint in self.buttons.values():
-                button.destroy()
-                hint.destroy()
-            self.buttons.clear()
-            for button in self.compact_buttons.values():
-                button.destroy()
-            self.compact_buttons.clear()
-            self.visible_slots = slots
-            if slots:
-                self.empty.grid_remove()
-            else:
-                self.empty.grid(sticky="ew")
-            for index, (slot, label) in enumerate(slots.items()):
-                compact_button = ttk.Button(self.compact_favorites, text=label, width=14,
-                                            command=lambda slot=slot: self.editor.use_favorite(slot))
-                compact_button.grid(row=index // 2, column=index % 2, sticky="ew", padx=1, pady=1)
-                self.compact_buttons[slot] = compact_button
-                button = ttk.Button(self.favorites, text=label, width=20,
-                                    command=lambda slot=slot: self.editor.use_favorite(slot))
-                button.grid(row=slot, column=0, sticky="ew", pady=2)
-                hint = self.editor.label(self.favorites, "", color=self.colors.muted, size=9)
-                self.buttons[slot] = button, hint
-        for slot, (button, hint) in self.buttons.items():
-            button.configure(style="Accent.TButton" if slot == active else "TButton")
-            self.compact_buttons[slot].configure(style="Accent.TButton" if slot == active else "TButton")
-            if shortcuts and slot not in unavailable:
-                hint.configure(text=f"Ctrl+Shift+F{slot}")
-                hint.grid(row=slot, column=1, padx=(7, 0))
-            else:
-                hint.grid_remove()
-
-
 class Editor:
-    def __init__(self, root, store, executable):
+    def __init__(self, root, store, executable, *, fixture=False):
+        self.fixture = fixture
+        self.closing = False
+        self.checks = {}
+        self.close_job = None
+        self.playback_checks = ThreadPoolExecutor(max_workers=1)
         self.root, self.store, self.executable = root, store, executable
         self.find_plezy = store.is_running
         self.player = LivePlayer(store.preferences)
@@ -472,6 +103,7 @@ class Editor:
             self.appearance.configure_styles()
             self.appearance.refresh_windows(self.root)
             self.update_mode_button()
+            self.fit_controls()
             self.style_preset_rows(self.active_index())
             self.show_library.update_row_colors()
             if self.switcher:
@@ -506,6 +138,19 @@ class Editor:
         self.mode_button.configure(text="☾" if resources.dark else "☀")
         locked = resources.high_contrast or self.appearance.theme_id is not None
         self.mode_button.state(["disabled" if locked else "!disabled"])
+        self.mode_hint.configure(text="")
+
+    def describe_mode(self, event):
+        if event.type in (tk.EventType.Leave, tk.EventType.FocusOut):
+            text = ""
+        elif self.appearance.resources.high_contrast:
+            text = "Windows high contrast is active"
+        elif self.appearance.theme_id:
+            text = "Choose System Default to switch modes"
+        else:
+            mode = "light" if self.appearance.resources.dark else "dark"
+            text = f"Switch to {mode} mode for this session"
+        self.mode_hint.configure(text=text)
 
     def toggle_mode(self):
         if self.appearance.theme_id or self.appearance.resources.high_contrast:
@@ -516,13 +161,13 @@ class Editor:
     def build(self):
         root = self.root
         root.title(APP_NAME)
-        root.geometry("1200x690")
-        root.minsize(1020, 600)
+        restore_window(root, self.store.local.get("window"))
         self.appearance.configure(root, bg=self.colors.bg)
         self.appearance.configure_styles()
-        sidebar = self.appearance.make(tk.Frame, root, bg=self.colors.sidebar)
+        self.viewport = Viewport(root, self.appearance)
+        sidebar = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.sidebar)
         sidebar.pack(side="left", fill="y")
-        content = self.appearance.make(tk.Frame, root, bg=self.colors.bg)
+        content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         content.pack(side="left", fill="both", expand=True)
         menu = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
         module = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
@@ -540,10 +185,17 @@ class Editor:
             button.pack(fill="x", padx=10, pady=3)
             self.navigation[name] = button
         self.build_footer(content)
-        self.mode_button = ttk.Button(content, style="Mode.TButton", width=2, command=self.toggle_mode)
-        self.mode_button.place(relx=1, x=-12, y=12, anchor="ne")
-        self.theme_button = ttk.Button(content, text="🎨  Themes", command=self.open_themes)
-        self.theme_button.place(in_=self.mode_button, relx=0, rely=.5, x=-6, anchor="e")
+        toolbar = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
+        toolbar.pack(side="top", fill="x", padx=12, pady=(9, 0))
+        self.mode_button = ttk.Button(toolbar, name="switch_mode", style="Mode.TButton", width=2,
+                                      command=self.toggle_mode)
+        self.mode_button.pack(side="right")
+        self.theme_button = ttk.Button(toolbar, text="Themes", command=self.open_themes)
+        self.theme_button.pack(side="right", padx=(0, 6))
+        self.mode_hint = self.label(toolbar, "", color=self.colors.muted, size=9)
+        self.mode_hint.pack(side="right", padx=8)
+        for event in ("<Enter>", "<FocusIn>", "<Leave>", "<FocusOut>"):
+            self.mode_button.bind(event, self.describe_mode)
         self.update_mode_button()
         launch_panel = self.appearance.make(tk.Frame, sidebar, bg=self.colors.sidebar)
         launch_panel.pack(side="bottom", fill="x", padx=10, pady=12)
@@ -583,10 +235,12 @@ class Editor:
         self.default_picker.pack(side="left")
         self.default_picker.bind("<<ComboboxSelected>>", self.change_default_preset)
         self.active_label = self.label(header, "", color=self.colors.accent, size=11)
+        self.active_label.configure(wraplength=690, justify="left")
         self.active_label.pack(fill="x", pady=(3, 0))
 
         body = self.appearance.make(tk.Frame, module, bg=self.colors.bg)
         body.pack(fill="both", expand=True, padx=25)
+        self.conf_body = body
         body.columnconfigure(0, minsize=254)
         body.columnconfigure(1, weight=1)
         body.rowconfigure(0, weight=1)
@@ -597,12 +251,15 @@ class Editor:
         list_frame = self.appearance.make(tk.Frame, library, bg=self.colors.panel)
         self.listbox = self.appearance.make(tk.Listbox, list_frame, bg=self.colors.panel, fg=self.colors.text, font=self.appearance.typeface(11), activestyle="none",
                                   selectbackground=self.colors.select, selectforeground=self.colors.selected, relief="flat",
-                                  highlightthickness=0, exportselection=False)
+                                  exportselection=False)
         list_scroll = ttk.Scrollbar(list_frame, command=self.listbox.yview)
         self.listbox.configure(yscrollcommand=list_scroll.set)
         list_scroll.pack(side="right", fill="y")
         self.listbox.pack(fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self.on_select)
+        list_xscroll = ttk.Scrollbar(list_frame, orient="horizontal", command=self.listbox.xview)
+        self.listbox.configure(xscrollcommand=list_xscroll.set)
+        list_xscroll.pack(side="bottom", fill="x", before=self.listbox)
         self.listbox.bind("<Double-Button-1>", self.double_click)
         self.listbox.bind("<Return>", self.use_selected)
         list_actions = self.appearance.make(tk.Frame, library, bg=self.colors.panel)
@@ -622,7 +279,6 @@ class Editor:
         self.label(names, "Preset name", color=self.colors.muted).pack(anchor="w", pady=(0, 5))
         self.name = tk.StringVar()
         self.name_entry = self.appearance.make(tk.Entry, names, textvariable=self.name, bg=self.colors.input, fg=self.colors.input_text, insertbackground=self.colors.input_text,
-                                   disabledbackground=self.colors.panel, disabledforeground=self.colors.disabled,
                                    font=self.appearance.typeface(13), relief="flat",
                                    highlightthickness=1, highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
         self.name_entry.pack(fill="x", ipady=7)
@@ -636,8 +292,8 @@ class Editor:
         edit_frame = self.appearance.make(tk.Frame, right, bg=self.colors.input, highlightbackground=self.colors.input_border, highlightthickness=1)
         edit_frame.pack(fill="both", expand=True)
         self.config = self.appearance.make(tk.Text, edit_frame, bg=self.colors.input, fg=self.colors.input_text, font=self.appearance.typeface(12, fixed=True), selectbackground=self.colors.select,
-                              selectforeground=self.colors.selected, insertbackground=self.colors.input_text, relief="flat", highlightthickness=0, undo=True,
-                              wrap="none", width=1, height=1, padx=12, pady=10)
+                              selectforeground=self.colors.selected, insertbackground=self.colors.input_text, relief="flat", undo=True,
+                              wrap="none", width=1, height=4, padx=12, pady=10)
         yscroll = ttk.Scrollbar(edit_frame, command=self.config.yview)
         xscroll = ttk.Scrollbar(edit_frame, orient="horizontal", command=self.config.xview)
         self.config.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
@@ -657,7 +313,33 @@ class Editor:
 
         root.bind("<Control-s>", lambda _: self.page == "Conf Edit" and self.save())
         root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
+        self.config.bind("<Control-Return>", self.apply_shortcut)
+        self.fit_controls()
         root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def apply_shortcut(self, _event):
+        self.save(activate=True)
+        return "break"
+
+    def fit_controls(self):
+        font = self.appearance.typeface(9)
+        width = max(254, font.measure("Double-click a preset to switch") + 40,
+                    self.appearance.typeface().measure("New presetDuplicate") + 108)
+        self.conf_body.columnconfigure(0, minsize=width)
+        self.conf_body.rowconfigure(0, minsize=font.metrics("linespace") * 8 + 166)
+        self.update_icon()
+
+    def update_icon(self):
+        # A play symbol and two adjustment tracks using the current action colors.
+        icon = tk.PhotoImage(master=self.root, width=32, height=32)
+        icon.put(self.colors.button, to=(1, 1, 31, 31))
+        for y in range(6, 25):
+            icon.put(self.colors.button_text, to=(6, y, 17 - abs(y - 15), y + 1))
+        for x, y in ((20, 11), (25, 20)):
+            icon.put(self.colors.button_text, to=(x, 7, x + 1, 25))
+            icon.put(self.colors.button_text, to=(x - 1, y, x + 2, y + 3))
+        self.root.iconphoto(True, icon)
+        self.icon = icon
 
     def build_footer(self, content):
         footer = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
@@ -685,8 +367,9 @@ class Editor:
         self.status.pack(fill="x", pady=(2, 0))
 
         def wrap_readout(event):
-            self.connection.configure(wraplength=max(1, event.width))
-            self.status.configure(wraplength=max(1, event.width))
+            width = max(self.appearance.typeface().measure("0") * 25, min(490, event.width - 4))
+            self.connection.configure(wraplength=width)
+            self.status.configure(wraplength=width)
 
         readout.bind("<Configure>", wrap_readout)
 
@@ -697,6 +380,7 @@ class Editor:
         self.global_override = tk.BooleanVar(page, value=self.store.global_subtitles.get("enabled", False))
         self.global_override_checkbox(area).pack(anchor="w", pady=(8, 0))
         self.subtitle_status = self.label(area, "", color=self.colors.accent)
+        self.subtitle_status.configure(wraplength=680, justify="left")
         self.subtitle_status.pack(anchor="w", pady=(4, 18))
         self.label(area, "Primary dialogue position", bold=True).pack(anchor="w")
         self.subtitle_position = ttk.Combobox(area, values=("Bottom", "Middle", "Top"), width=15,
@@ -704,7 +388,7 @@ class Editor:
         self.subtitle_position.pack(anchor="w", pady=(4, 16))
         self.label(area, "Dialogue size (%)", bold=True).pack(anchor="w")
         self.subtitle_size = self.appearance.make(tk.Scale, area, from_=50, to=250, resolution=5, orient="horizontal",
-                                      length=260, bg=self.colors.bg, fg=self.colors.text, highlightthickness=0)
+                                      length=260, bg=self.colors.bg, fg=self.colors.text)
         self.subtitle_size.pack(anchor="w")
         actions = self.appearance.make(tk.Frame, area, bg=self.colors.bg)
         actions.pack(anchor="w", pady=16)
@@ -761,7 +445,7 @@ class Editor:
             self.preset_override.set(self.store.preset_override)
             messagebox.showerror("Could not save preset override", str(error), parent=self.root)
             return
-        self.pending_show_choice = None
+        self.cancel_choice()
         # Reevaluate the current show on the next fresh playback observation.
         self.preset_context = None
         self.live_query = None
@@ -780,21 +464,54 @@ class Editor:
         self.refresh_subtitles()
         self.poll_live()
 
+    def check_playback(self, kind, check, complete):
+        # A pipe read can stall for over a second. Deliver the result on Tk's thread.
+        if kind in self.checks:
+            return
+        pids = frozenset(self.pids)
+        task = self.playback_checks.submit(check, pids)
+
+        def finish():
+            if not task.done():
+                self.checks[kind] = task, self.root.after(35, finish)
+                return
+            self.checks.pop(kind, None)
+            try:
+                complete(task.result() if pids == self.pids else None)
+            except (OSError, ValueError) as error:
+                self.error = str(error)
+                self.update_status()
+
+        self.checks[kind] = task, self.root.after(35, finish)
+
     def save_subtitles(self, reset=False):
         global_mode = self.store.global_subtitles.get("enabled", False)
-        if not global_mode and (not self.playing_show or self.player.current_locator(self.pids) != self.playing_locator):
-            self.subtitle_status.configure(text="Playback changed. Wait for the current show to appear.")
-            return
-        try:
-            if global_mode:
-                self.store.configure_global_subtitles(True, self.subtitle_controls())
-            else:
-                self.store.save_subtitles(self.playing_show[0], None if reset else self.subtitle_controls())
-        except OSError as error:
-            messagebox.showerror("Could not save subtitles", str(error), parent=self.root)
-            return
-        self.poll_live()
-        self.refresh_subtitles()
+        show, source = self.playing_show, self.playing_locator
+        settings = self.subtitle_controls()
+        previous = self.store.subtitles.get(show[0]) if show else None
+
+        def save(locator):
+            try:
+                if global_mode:
+                    self.store.configure_global_subtitles(True, settings)
+                elif (show and show == self.playing_show and source and source == locator
+                      and previous == self.store.subtitles.get(show[0])
+                      and not self.store.global_subtitles.get("enabled")):
+                    self.store.save_subtitles(show[0], None if reset else settings)
+                else:
+                    self.error = "Playback changed. Check the current show and apply subtitles again."
+                    return
+            except OSError as error:
+                messagebox.showerror("Could not save subtitles", str(error), parent=self.root)
+                return
+            self.error = ""
+            self.poll_live()
+            self.refresh_subtitles()
+
+        if global_mode:
+            save(None)
+        else:
+            self.check_playback("subtitles", self.player.current_locator, save)
 
     def build_deband(self, parent):
         panel = self.appearance.make(tk.Frame, parent, bg=self.colors.panel, highlightbackground=self.colors.border, highlightthickness=1)
@@ -821,7 +538,7 @@ class Editor:
                              insertbackground=self.colors.input_text, font=self.appearance.typeface(), relief="flat", highlightthickness=1,
                              highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
             entry.pack(fill="x", ipady=3)
-            entry.bind("<FocusOut>", self.commit_deband_fields)
+            entry.bind("<FocusOut>", self.commit_deband_fields, add="+")
             entry.bind("<Return>", self.commit_deband_fields)
 
     def label(self, parent, text, bg=None, color=None, size=10, bold=False):
@@ -911,6 +628,7 @@ class Editor:
             selected = "Accent.TButton" if key == "Per-Show Settings" else "Navigation.Accent.TButton"
             self.navigation[key].configure(style=selected if key == name else "TButton")
         self.page = name
+        self.viewport.home()
         if name == "Per-Show Settings":
             self.playback_bar.pack_forget()
             self.show_library.open()
@@ -982,7 +700,8 @@ class Editor:
 
     def sync_shortcuts(self):
         requested = {}
-        if self.shortcut_video_active and self.pids and (self.switcher is None or self.switcher.key_recorder is None):
+        if (not self.fixture and self.shortcut_video_active and self.pids
+                and (self.switcher is None or self.switcher.key_recorder is None)):
             if self.store.shortcuts_enabled:
                 requested.update({slot: (MOD_CONTROL | MOD_SHIFT, VK_F1 + slot - 1) for slot in self.favorite_rows})
             key = self.comparison_shortcut
@@ -1003,6 +722,8 @@ class Editor:
 
     def poll_shortcuts(self):
         self.shortcut_job = self.root.after(50, self.poll_shortcuts)
+        if "shortcut" in self.checks:
+            return
         events = self.hotkeys.take_events()
         if not events:
             return
@@ -1010,11 +731,18 @@ class Editor:
             self.pids = self.find_plezy()
         except OSError:
             self.pids = set()
-        if not self.pids or not self.player.confirm_video(self.pids):
+        registered = self.hotkeys.requested.copy()
+        self.check_playback("shortcut", self.player.confirm_video,
+                            lambda active: self.apply_shortcuts(active, events, registered))
+
+    def apply_shortcuts(self, active, events, registered):
+        if not active or not self.pids:
             self.shortcut_video_active = False
             self.sync_shortcuts()
             return
         for slot in events:
+            if slot not in self.hotkeys.registered or registered.get(slot) != self.hotkeys.requested.get(slot):
+                continue
             if slot == COMPARISON_HOTKEY:
                 self.toggle_comparison()
             else:
@@ -1179,24 +907,37 @@ class Editor:
             self.name_entry.focus_set()
             self.name_entry.selection_range(0, "end")
 
+    def cancel_choice(self):
+        self.pending_show_choice = None
+        if pending := self.checks.pop("preset", None):
+            task, job = pending
+            task.cancel()
+            self.root.after_cancel(job)
+
     def commit(self, after, name, renamed_row=None, remember_row=None):
-        choice = pending = None
-        if remember_row is not None and not self.store.preset_override and self.pids and self.player.enabled(after["active"]):
-            locator = self.player.current_locator(self.pids)
-            if locator and locator == self.playing_locator and self.playing_show:
-                choice = self.playing_show[0], remember_row
-            elif locator:
-                # A shortcut can arrive before the first playback observation.
-                show = ShowDetector(self.store.preferences).detect(locator)
-                if show:
-                    choice = show[0], remember_row
-                else:
-                    pending = locator, preset_reference(after["presets"][remember_row])
-        self.store.stage(self.document, after, name, renamed_row, show_choice=choice)
+        self.store.stage(self.document, after, name, renamed_row)
         if remember_row is not None:
-            self.pending_show_choice = pending
-            # Discard observations started before this manual selection.
+            self.cancel_choice()
             self.live_query = None
+            if not self.store.preset_override and self.pids and self.player.enabled(after["active"]):
+                reference = preset_reference(after["presets"][remember_row])
+                observed, show = self.playing_locator, self.playing_show
+
+                def remember(locator):
+                    if not locator or self.store.preset_override:
+                        return
+                    if observed and observed != locator:
+                        self.error = "Playback changed. Select the preset again to remember it for this show."
+                        return
+                    row = preset_row(self.document["presets"], reference)
+                    if row is not None and show and locator == observed:
+                        self.store.set_show_preset(show[0], self.document["presets"][row])
+                    else:
+                        # Let the background playback poll resolve the series from the cache.
+                        self.pending_show_choice = locator, reference
+                    self.live_query = None
+
+                self.check_playback("preset", self.player.current_locator, remember)
         self.document = self.store.current
         self.error = ""
         self.flush()
@@ -1257,15 +998,22 @@ class Editor:
     def delete(self):
         if not isinstance(self.row, int):
             return
-        name = self.document["presets"][self.row]["name"]
-        active = self.row == self.active_index()
+        row = self.row
+        snapshot = copy.deepcopy(self.document)
+        name = snapshot["presets"][row]["name"]
+        active = row == self.active_index()
         message = f"Delete “{name}”?"
+        if self.dirty():
+            message += "\n\nThis will discard unsaved edits to the preset."
         if active:
             message += "\n\nIts settings will stay selected as the current configuration."
         if not messagebox.askyesno("Delete preset", message, parent=self.root):
             return
-        after = copy.deepcopy(self.document)
-        del after["presets"][self.row]
+        if self.row != row or self.document != snapshot or (row == self.active_index()) != active:
+            messagebox.showinfo("Preset changed", "Review the current selection and try again.", parent=self.root)
+            return
+        after = snapshot
+        del after["presets"][row]
         try:
             self.commit(after, "" if active else self.store.selected_name)
             self.show(self.active_index())
@@ -1288,17 +1036,21 @@ class Editor:
     def reload(self):
         if not self.leave_draft():
             return
-        if self.store.pending and not messagebox.askyesno(
+        pending = self.store.pending
+        if pending and not messagebox.askyesno(
             "Discard queued changes", "Discard the changes queued by this editor and reload Plezy’s saved settings?",
             parent=self.root,
         ):
             return
         try:
+            if self.store.pending != pending:
+                raise ValueError("The queued edits changed. Review them before reloading.")
             if self.store.pending:
                 self.store.discard()
             else:
                 self.store.reload()
             self.error = ""
+            self.cancel_choice()
             self.document = self.store.current
             self.show(self.active_index())
             self.poll_live()
@@ -1315,7 +1067,7 @@ class Editor:
             messagebox.showerror("Could not save launch option", str(error), parent=self.root)
 
     def startup(self):
-        if self.store.launch_options.get("auto_launch"):
+        if not self.fixture and self.store.launch_options.get("auto_launch"):
             self.open_plezy(automatic=True)
         self.tick()
 
@@ -1329,6 +1081,8 @@ class Editor:
             self.root.iconify()
 
     def open_plezy(self, parent=None, *, automatic=False):
+        if self.fixture:
+            return
         parent = parent if parent is not None else self.root
         try:
             self.pids = self.find_plezy()
@@ -1337,9 +1091,12 @@ class Editor:
             if not self.executable.is_file():
                 raise OSError("Plezy.exe could not be found in its default installation folder.")
             if self.pids:
+                targets = frozenset(self.pids)
                 if messagebox.askyesno("Restart Plezy", "Restart Plezy now? Any current playback will close.",
                                        parent=parent):
-                    request_close(self.pids)
+                    if targets != self.find_plezy() or self.restart_deadline is not None:
+                        raise OSError("The player changed. Check playback and try again.")
+                    request_close(targets)
                     self.restart_deadline = time.monotonic() + 12
                 return
             self.flush()
@@ -1359,13 +1116,17 @@ class Editor:
         if query != self.live_query:
             self.live_status = ("applying", ())
         if self.live_task is not None and self.live_task.done():
+            task, self.live_task = self.live_task, None
             if query == self.live_query:
-                self.live_status, locator, show, active = self.live_task.result()
+                try:
+                    self.live_status, locator, show, active = task.result()
+                except Exception:
+                    self.live_status, locator, show, active = ("waiting", ()), None, None, False
+                    self.error = "Playback could not be checked. Reload to retry."
                 if active != self.shortcut_video_active:
                     self.shortcut_video_active = active
                     self.sync_shortcuts()
                 self.observe_show(locator if active else None, show if active else None)
-            self.live_task = None
         if self.live_task is None:
             self.live_query = (query[0], query[1], self.document["active"], self.store.subtitles, global_settings)
             self.live_task = self.pool.submit(self.player.poll, *self.live_query)
@@ -1374,7 +1135,7 @@ class Editor:
         self.playing_locator, self.playing_show = locator, show
         if show:
             self.store.remember_titles({show[0]: show[1]})
-        if self.store.preset_override:
+        if self.store.preset_override or "preset" in self.checks:
             return
         presets = self.document["presets"]
         if self.pending_show_choice:
@@ -1413,7 +1174,7 @@ class Editor:
         launch_buttons = (self.launch_button, self.switcher.launch_button) if self.switcher else (self.launch_button,)
         for button in launch_buttons:
             button.configure(text="Restarting…" if restarting else "Launch Plezy",
-                             state="disabled" if restarting else "normal")
+                             state="disabled" if restarting or self.fixture else "normal")
         state, failures = self.live_status
         detail = ""
         if self.error:
@@ -1500,7 +1261,7 @@ class Editor:
             if self.pids and self.pids.isdisjoint(previous_pids):
                 self.apply_launch_options()
             saved = self.flush()
-            if self.document != self.store.current:
+            if self.document != (self.store.pending["after"] if self.store.pending else self.store.disk):
                 if self.dirty():
                     self.error = "Plezy changed its MPV settings. Reload before saving."
                 else:
@@ -1519,19 +1280,45 @@ class Editor:
             self.poll_live()
         except (OSError, ValueError) as error:
             self.error = str(error)
+        finally:
+            if not self.closing:
+                self.tick_job = self.root.after(250 if self.pids else 750, self.tick)
         self.update_status()
-        self.tick_job = self.root.after(250, self.tick)
 
     def close(self):
+        if self.closing:
+            return
+        if self.close_job is not None:
+            self.root.after_cancel(self.close_job)
+            self.close_job = None
+        if "subtitles" in self.checks or "preset" in self.checks:
+            self.close_job = self.root.after(75, self.close)
+            return
         if self.leave_draft():
+            self.closing = True
+            if self.root.state() == "normal" and self.root.winfo_ismapped():
+                root = self.root
+                bounds = [root.winfo_x(), root.winfo_y(), root.winfo_width(), root.winfo_height()]
+                if self.store.local.get("window") != bounds:
+                    try:
+                        self.store.save_window(bounds)
+                    except OSError:
+                        messagebox.showerror("Window position not saved",
+                                             "Your previous window position was kept.", parent=root)
+            self.show_library.close()
             self.screenshots.close()
             if self.switcher:
                 self.switcher.flush_opacity()
+            for task, job in self.checks.values():
+                task.cancel()
+                self.root.after_cancel(job)
             for job in (self.shortcut_job, self.tick_job, self.appearance_job):
                 if job is not None:
                     self.root.after_cancel(job)
             if self.hotkeys:
                 self.hotkeys.close()
+            self.playback_checks.shutdown(wait=False, cancel_futures=True)
+            self.player.cancelled = True
             self.pool.submit(self.player.disconnect)
             self.pool.shutdown(wait=False)
             self.appearance_notifications.close()
@@ -1542,30 +1329,54 @@ class Editor:
 def main():
     root = tk.Tk()
     root.withdraw()
-    instance = single_instance()
-    if not instance:
-        messagebox.showinfo(APP_NAME, f"{APP_NAME} is already open.", parent=root)
-        root.destroy()
-        return
+    instance = None
     try:
-        local = Path(os.environ["LOCALAPPDATA"])
-        preferences = Path(os.environ["APPDATA"]) / "com.edde746" / "Plezy" / "shared_preferences.json"
-        journal = local / "Plezy MPV Preset Editor" / "changes.json"
-        exe = local / "Programs" / "Plezy" / "plezy.exe"
-        find_plezy = plezy_pids
-        if len(sys.argv) == 4 and sys.argv[1] == "--fixture":
+        fixture = sys.argv[1:2] == ["--fixture"]
+        if len(sys.argv) > 1 and not fixture:
+            raise ValueError("Unrecognized launch options. Open JAM Plezy Companion.cmd directly.")
+        if fixture:
+            if len(sys.argv) != 4:
+                raise ValueError("Provide separate test preferences and journal paths.")
             preferences, journal = (Path(arg).resolve() for arg in sys.argv[2:])
-            exe = preferences.with_name("unused.exe")
+            if journal == preferences:
+                raise ValueError("Use different files for the test preferences and journal.")
+            exe = None
             find_plezy = set
+        else:
+            local = Path(os.environ["LOCALAPPDATA"])
+            preferences = Path(os.environ["APPDATA"]) / "com.edde746" / "Plezy" / "shared_preferences.json"
+            journal = local / "Plezy MPV Preset Editor" / "changes.json"
+            exe = local / "Programs" / "Plezy" / "plezy.exe"
+            if not exe.is_file() and os.environ.get("ProgramFiles"):
+                exe = Path(os.environ["ProgramFiles"]) / "Plezy" / "plezy.exe"
+            find_plezy = plezy_pids
+        instance = single_instance(journal if fixture else None)
+        if not instance:
+            messagebox.showinfo(APP_NAME, f"{APP_NAME} is already open.", parent=root)
+            root.destroy()
+            return
         store = Store(preferences, journal, find_plezy)
-        Editor(root, store, exe)
+        editor = Editor(root, store, exe, fixture=fixture)
+
+        def report_error(kind, _error, _traceback):
+            editor.error = f"Unexpected {kind.__name__}. Check your changes before retrying."
+            editor.appearance.configure_status(editor.connection, editor.error, "error", panel=True)
+
+        root.report_callback_exception = report_error
         root.deiconify()
         root.mainloop()
-    except (OSError, ValueError) as error:
-        messagebox.showerror(APP_NAME, str(error), parent=root)
+    except (OSError, ValueError, KeyError, tk.TclError) as error:
+        if isinstance(error, FileNotFoundError):
+            detail = "Open Plezy once under this Windows account, then close it and try again."
+        elif isinstance(error, ValueError):
+            detail = str(error)
+        else:
+            detail = "Check access to your Windows profile, Python with Tk, and the extracted App folder."
+        messagebox.showerror(APP_NAME, detail, parent=root)
         root.destroy()
     finally:
-        close_handle(instance)
+        if instance:
+            close_handle(instance)
 
 
 if __name__ == "__main__":

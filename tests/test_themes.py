@@ -10,7 +10,7 @@ from tkinter import ttk
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
 from appearance import Colors, WinRTColors, channels, contrast, read_resources
 from editor import Editor
 from presets import Store
@@ -77,6 +77,80 @@ class ThemeTests(unittest.TestCase):
                 ):
                     self.assertGreaterEqual(contrast(getattr(colors, surface), getattr(colors, ink)), 4.5,
                                             (surface, ink))
+                for surface, ink in (("input", "strong"), ("input", "scroll_hover"), ("input", "scroll_pressed"),
+                                     ("strong", "slider_hover"), ("bg", "opacity_hover")):
+                    self.assertGreaterEqual(contrast(getattr(colors, surface), getattr(colors, ink)), 3,
+                                            (surface, ink))
+
+    def test_small_windows_and_large_text_keep_controls_reachable(self):
+        with self.running_editor() as editor:
+            root = editor.root
+            view = editor.viewport
+            self.assertTrue(view.canvas.winfo_ismapped())
+            root.geometry("590x390")
+            editor.open_page("Per-Show Settings")
+            root.update()
+            tree = editor.show_library.tree
+            initial = tree.winfo_reqwidth()
+            self.windows.return_value = replace(self.system, scale=225)
+            editor.apply_appearance()
+            root.update()
+            self.assertGreater(tree.winfo_reqwidth(), initial)
+            for page in editor.pages:
+                editor.open_page(page)
+                root.update()
+                self.assertGreaterEqual(view.body.winfo_width(), view.body.winfo_reqwidth(), page)
+                self.assertGreaterEqual(view.body.winfo_height(), view.body.winfo_reqheight(), page)
+                self.assertTrue(view.vertical.winfo_ismapped(), page)
+                self.assertTrue(view.horizontal.winfo_ismapped(), page)
+
+            def check_focus(widget, canvas):
+                widget.event_generate("<FocusIn>")
+                root.update()
+                left = widget.winfo_rootx() - canvas.winfo_rootx()
+                top = widget.winfo_rooty() - canvas.winfo_rooty()
+                self.assertGreaterEqual(left, 0)
+                self.assertGreaterEqual(top, 0)
+                self.assertLessEqual(left + widget.winfo_width(), canvas.winfo_width())
+                self.assertLessEqual(top + widget.winfo_height(), canvas.winfo_height())
+
+            editor.open_page("Conf Edit")
+            root.update()
+            check_focus(editor.apply_button, view.canvas)
+            check_focus(editor.navigation["Conf Edit"], view.canvas)
+            editor.select_theme(next(iter(editor.appearance.themes)))
+            editor.add()
+            root.update()
+            for control in (editor.listbox, editor.config, editor.subtitle_size):
+                self.assertGreater(int(control["highlightthickness"]), 0)
+            entry = editor.name_entry
+            entry.event_generate("<FocusOut>")
+            root.update()
+            height = entry.winfo_height()
+            entry.event_generate("<FocusIn>")
+            root.update()
+            self.assertGreater(int(entry["highlightthickness"]), 1)
+            self.assertEqual(entry.winfo_height(), height)
+            editor.show("current")
+            with patch("viewport.work_area", return_value=(0, 0, 700, 490)):
+                editor.open_switcher()
+                root.update()
+                sw = editor.switcher
+                self.assertLess(sw.window.winfo_height(), 490)
+                self.assertTrue(sw.viewport.vertical.winfo_ismapped())
+                check_focus(sw.opacity_slider, sw.viewport.canvas)
+                self.assertTrue(root.tk.call("tk::FocusOK", sw.opacity_slider))
+                sw.opacity_slider.configure(state="disabled")
+                self.assertFalse(root.tk.call("tk::FocusOK", sw.opacity_slider))
+                sw.apply_opacity()
+                sw.set_compact(True)
+                root.update()
+                self.assertTrue(sw.compact.winfo_ismapped())
+            editor.open_page("Per-Show Settings")
+            self.windows.return_value = self.system
+            editor.apply_appearance()
+            root.update()
+            self.assertLessEqual(tree.winfo_reqwidth(), initial)
 
     def test_missing_invalid_and_replaced_catalog(self):
         sample = json.loads(BUNDLE.read_bytes())["themes"][0]

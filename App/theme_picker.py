@@ -3,6 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from appearance import Colors
+from windows import work_area
 
 
 def preview(parent, width, colors, swatches):
@@ -48,7 +49,10 @@ class ThemePicker:
         window.transient(editor.root)
         window.protocol("WM_DELETE_WINDOW", self.close)
         window.bind("<Escape>", lambda _: self.close())
-        window.geometry(f"{min(870, window.winfo_screenwidth() - 80)}x{min(700, window.winfo_screenheight() - 100)}")
+        left, top, right, bottom = work_area(editor.root)
+        width, height = min(870, right - left - 32), min(700, bottom - top - 72)
+        x, y = left + (right - left - width) // 2, top + (bottom - top - height - 32) // 2
+        window.geometry(f"{width}x{height}+{x}+{y}")
 
         heading = app.make(tk.Frame, window, bg=editor.colors.bg)
         heading.pack(fill="x", padx=18, pady=(12, 0))
@@ -161,8 +165,9 @@ class ThemePicker:
         font = self.app.typeface()
         self.card_width = max(232, max(font.measure("✓  " + name) for name in self.names.values()) + 54)
         line = font.metrics("linespace")
-        self.window.minsize(min(self.window.winfo_screenwidth() - 80, max(320, line * 15, self.card_width + 24)),
-                            min(self.window.winfo_screenheight() - 100, 200 + line * 8))
+        left, top, right, bottom = work_area(self.window if self.window.winfo_viewable() else self.editor.root)
+        self.window.minsize(min(right - left - 32, max(320, line * 15, self.card_width + 24)),
+                            min(bottom - top - 72, 200 + line * 8))
         for key, card in self.cards.items():
             selected = key == self.app.theme_id
             card.configure(text=("✓  " if selected else "") + self.names[key],

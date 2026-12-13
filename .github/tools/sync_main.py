@@ -16,7 +16,10 @@ UPSTREAM = "refs/remotes/origin/main"
 
 def run(*args):
     # Git errors can contain credentials, local paths or private file names.
-    result = subprocess.run(args, capture_output=True)
+    try:
+        result = subprocess.run(args, capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise SystemExit("Sync timed out. Recheck both branch tips before retrying.") from None
     if result.returncode:
         command = args[2] if args[0] == "git" else "GitHub lookup"
         raise SystemExit(f"Sync stopped during {command}. Check access, hooks and branch state.")
@@ -38,6 +41,9 @@ def check_checkout():
 
 
 def check_public_repo():
+    account = json.loads(run("gh", "api", "user"))
+    if account["login"] != REPO.split("/")[0]:
+        raise SystemExit("Sync requires the repository owner's GitHub account.")
     repo = json.loads(run("gh", "api", f"repos/{REPO}"))
     if (repo["node_id"] != REPO_ID or repo["full_name"] != REPO or repo["visibility"] != "public"
             or repo["default_branch"] != "main" or repo["archived"]):

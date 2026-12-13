@@ -58,6 +58,9 @@ Desktop.ini
 *.sqlite3
 *.sqlite3-*
 screenshots/
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/*.png
 fixtures-local/
 * [[]*-*-*.*[]].png
 * [[]*-*-*.*[]].jpg
@@ -65,3 +68,13 @@ fixtures-local/
 * [[]*-*-*.*[]].webp
 * [[]*-*-*.*[]].jxl
 * [[]*-*-*.*[]].avif
+
+# Local release archives, environments and diagnostics
+*.zip
+*.7z
+*.dmp
+*.trace
+*.sqlite-*
+*.db-journal
+*.backup
+*.orig

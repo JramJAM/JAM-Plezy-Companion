@@ -1,11 +1,14 @@
 """Search and edit the per-series settings shared by the playback modules."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import sqlite3
+import threading
 import tkinter as tk
 from tkinter import ttk
 
 import theme_dialogs as messagebox
+from settings_validation import valid_text
 from shows import cached_show_titles
 
 
@@ -16,12 +19,25 @@ def subtitle_description(settings):
     return f"{POSITIONS[settings['position']]}, {settings['size']}%"
 
 
+def _distinguish(title, key):
+    try:
+        parts = json.loads(key)
+        if isinstance(parts, list) and len(parts) == 2 and all(valid_text(str(part)) for part in parts):
+            return f"{title or 'Series'} · {parts[1]} ({parts[0]})"
+    except (ValueError, RecursionError):
+        pass  # Keep older or unknown series identifiers editable.
+    return f"{title or 'Series'} · {key}"
+
+
 class ShowLibrary:
     def __init__(self, page, editor):
         self.editor = editor
         self.store = editor.store
         self.page = page
         self.snapshot = self.preset_context = self.subtitle_context = None
+        self.lookup = self.lookup_job = None
+        self.stopping = threading.Event()
+        self.reader = ThreadPoolExecutor(max_workers=1)
         area = editor.appearance.make(tk.Frame, page, bg=editor.colors.bg)
         area.pack(fill="both", expand=True, padx=25, pady=19)
         editor.label(area, "Per-Show Settings", size=24, bold=True).pack(anchor="w")
@@ -30,15 +46,16 @@ class ShowLibrary:
         ttk.Entry(area, textvariable=self.search).pack(fill="x")
         table = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
         table.pack(fill="both", expand=True, pady=(8, 0))
-        self.tree = ttk.Treeview(table, columns=("show", "preset", "subs"), show="headings", selectmode="browse")
-        self.update_row_colors()
-        for key, heading, width in (("show", "Show", 220), ("preset", "Saved preset", 150),
-                                    ("subs", "Saved subtitles", 150)):
+        self.tree = ttk.Treeview(table, columns=("show", "preset", "subs"), show="headings",
+                                 selectmode="browse", height=6)
+        for key, heading in (("show", "Show"), ("preset", "Saved preset"), ("subs", "Saved subtitles")):
             self.tree.heading(key, text=heading)
-            self.tree.column(key, width=width, minwidth=80)
+        self.update_row_colors()
         bar = ttk.Scrollbar(table, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
+        horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
+        self.tree.configure(yscrollcommand=bar.set, xscrollcommand=horizontal.set)
         bar.pack(side="right", fill="y")
+        horizontal.pack(side="bottom", fill="x")
         self.tree.pack(fill="both", expand=True)
         self.note = editor.label(area, "")
         self.note.pack(anchor="w", pady=5)
@@ -66,19 +83,48 @@ class ShowLibrary:
     def update_row_colors(self):
         colors = self.editor.colors
         self.tree.tag_configure("alternate", background=colors.row_background(1), foreground=colors.alternate_text)
+        font = self.editor.appearance.typeface(bold=True)
+        # Treeview promotes stretched columns to requested sizes on style changes.
+        # Recompute their natural widths so reducing text scale can shrink the page.
+        for column, sample, natural in (("show", "Show", 220), ("preset", "No saved preset", 150),
+                                        ("subs", "Player settings", 150)):
+            width = max(font.measure(self.tree.heading(column, "text")), font.measure(sample))
+            self.tree.column(column, width=max(natural, width + 16), minwidth=max(80, width + 16))
 
     def keys(self):
         local = self.store.local
         return set(local.get("show_titles", {})) | set(local.get("switcher", {}).get("shows", {})) | set(self.store.subtitles)
 
     def open(self):
+        self.refresh()
+        missing = self.keys() - self.store.local.get("show_titles", {}).keys()
+        if missing and self.lookup is None:
+            database = self.store.preferences.with_name("plezy_downloads.db")
+            self.lookup = self.reader.submit(cached_show_titles, database, missing, self.stopping)
+            self.lookup_job = self.page.after(100, self._finish_lookup)
+
+    def _finish_lookup(self):
+        if not self.lookup.done():
+            self.lookup_job = self.page.after(100, self._finish_lookup)
+            return
+        lookup, self.lookup, self.lookup_job = self.lookup, None, None
+        try:
+            names = lookup.result()
+        except (sqlite3.Error, OSError):
+            return  # The saved associations remain editable by series ID.
         missing = self.keys() - self.store.local.get("show_titles", {}).keys()
         try:
-            names = cached_show_titles(self.store.preferences.with_name("plezy_downloads.db"), missing)
-            self.store.remember_titles(names)
-        except (sqlite3.Error, OSError):
-            pass  # The saved associations remain editable by series ID.
+            self.store.remember_titles({key: name for key, name in names.items() if key in missing})
+        except OSError:
+            self.editor.appearance.configure_status(self.note, "Could not save show titles. Try reopening this page.", "warn")
+            return
         self.refresh()
+
+    def close(self):
+        if self.lookup_job is not None:
+            self.page.after_cancel(self.lookup_job)
+        self.stopping.set()
+        self.reader.shutdown(wait=False, cancel_futures=True)
 
     def refresh(self):
         local = self.store.local
@@ -94,8 +140,7 @@ class ShowLibrary:
         for key in keys:
             title = titles.get(key)
             if not title or counts[title] > 1:
-                server, series = json.loads(key)
-                title = f"{title or 'Series'} · {series} ({server})"
+                title = _distinguish(title, key)
             if query.casefold() not in title.casefold():
                 continue
             row = self.store.show_row(key, presets)
@@ -110,6 +155,7 @@ class ShowLibrary:
         if rows:
             wanted = previous[0] if previous else (self.editor.playing_show or ("",))[0]
             target = wanted if wanted and self.tree.exists(wanted) else self.tree.get_children()[0]
+            self.tree.focus(target)
             self.tree.selection_set(target)
             self.tree.see(target)
         note = "" if rows else ("No matching shows." if keys else "Play an episode in Plezy to add its show.")
@@ -152,8 +198,12 @@ class ShowLibrary:
                     return
                 self.store.set_show_preset(key, None if clear else self.editor.document["presets"][row])
                 if self.editor.playing_show and self.editor.playing_show[0] == key:
-                    self.editor.pending_show_choice = self.editor.preset_context = None
+                    self.editor.cancel_choice()
+                    self.editor.preset_context = None
             else:
+                if not clear and self.position.current() < 0:
+                    self.editor.appearance.configure_status(self.note, "Choose a subtitle position.", "warn")
+                    return
                 settings = {"position": list(POSITIONS)[self.position.current()], "size": int(self.size.get())}
                 self.store.save_subtitles(key, None if clear else settings)
         except OSError as error:

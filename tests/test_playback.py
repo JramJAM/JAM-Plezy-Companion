@@ -1,0 +1,268 @@
+"""Run the editor and local pipe with synthetic presets, player replies and files."""
+import ctypes
+from ctypes import wintypes as w
+from concurrent.futures import Future
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+import uuid
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+from editor import Editor
+from live import LivePlayer
+from presets import Store
+from windows import MpvError, Pipe, api, close_handle, kernel, restore_window, single_instance
+
+
+class PlayerStub:
+    def __init__(self):
+        self.idle = self.paused = False
+        self.cue = "cue"
+        self.calls = []
+        self.pid = w.ULONG(42)
+        self.closed = False
+
+    def available(self):
+        return 0
+
+    def close(self):
+        self.closed = True
+
+    def command(self, op, key, *args):
+        self.calls.append((op, key, *args))
+        if op == "get_property":
+            return {"idle-active": self.idle, "pause": self.paused, "eof-reached": False,
+                    "time-pos": 12, "sub-text": self.cue, "video-params/w": 1920,
+                    "options/deband": "no", "options/sub-scale": 1, "path": ""}.get(key)
+        if key == "sub-ass-override":
+            self.cue = ""
+        if key == "rejected":
+            raise MpvError("fixture")
+
+
+class LiveTests(unittest.TestCase):
+    def test_idle_playing_paused_restore_and_disconnect(self):
+        player = LivePlayer(Path("synthetic.json"))
+        stub = PlayerStub()
+        startup = player.decorate("", True)
+        desired = player.decorate("deband=yes", True)
+        with patch("live.Pipe", return_value=stub):
+            stub.idle = True
+            self.assertEqual(player.poll({42}, startup, desired)[0], ("waiting", ()))
+            stub.idle = False
+            self.assertTrue(player.poll({42}, startup, desired)[3])
+            self.assertIn(("set", "deband", "yes"), stub.calls)
+            stub.paused = True
+            self.assertTrue(player.poll({42}, startup, desired, {}, {"position": "center", "size": 115})[3])
+            self.assertIn(("set", "sub-pos", "55"), stub.calls)
+            self.assertIn(("set", "sub-scale", "1.15"), stub.calls)
+            self.assertIn(("seek", 12, "absolute+exact"), stub.calls)
+            self.assertEqual(player.poll({42}, startup, startup)[0], ("live", ()))
+            self.assertIn(("set_property", "deband", "no"), stub.calls)
+            self.assertEqual(player.poll(set(), startup, desired)[0], ("off", ()))
+            self.assertTrue(stub.closed)
+
+    def test_preserve_external_ipc_and_report_unsupported_options(self):
+        player = LivePlayer(Path("synthetic.json"))
+        external = "input-ipc-server=other"
+        self.assertEqual(player.strip(external), external)
+        with self.assertRaises(ValueError):
+            player.decorate(external, True)
+        for text in ("", "deband=no", "# note\r\n"):
+            self.assertEqual(player.strip(player.decorate(text, True)), text)
+        player.pipe = PlayerStub()
+        self.assertEqual(player.apply({"hdr-enabled": "yes", "rejected": "1"}),
+                         ("partial", ("hdr-enabled", "rejected")))
+        with patch.object(player.pipe, "command", return_value={
+            "applied": {"input-ipc-server": "other"}, "baseline": {}
+        }):
+            player.read_core_state(player.line)
+            self.assertEqual(player.applied, {})
+
+    def test_real_windows_mutex_and_pipe_with_simulated_server(self):
+        token = uuid.uuid4().hex
+        handle = single_instance(token)
+        self.assertTrue(handle)
+        try:
+            self.assertIsNone(single_instance(token))
+        finally:
+            close_handle(handle)
+        create = api(kernel, "CreateNamedPipeW", w.HANDLE, w.LPCWSTR, w.DWORD, w.DWORD,
+                     w.DWORD, w.DWORD, w.DWORD, w.DWORD, w.LPVOID)
+        write = api(kernel, "WriteFile", w.BOOL, w.HANDLE, w.LPCVOID, w.DWORD,
+                    ctypes.POINTER(w.DWORD), w.LPVOID)
+        name = "\\\\.\\pipe\\jam-fixture-" + token
+        server = create(name, 3, 8, 1, 4096, 4096, 1000, None)
+        self.assertNotEqual(server, ctypes.c_void_p(-1).value)
+        self.addCleanup(close_handle, server)
+        client = Pipe(name, {os.getpid()})
+        self.addCleanup(client.close)
+        reply = b'{"event":"tick"}\n{"request_id":1,"error":"success","data":42}\n'
+        written = w.DWORD()
+        self.assertTrue(write(server, reply, len(reply), ctypes.byref(written), None))
+        self.assertEqual(client.command("get_property", "example"), 42)
+        with self.assertRaises(TimeoutError):
+            client.command("get_property", "no-reply")
+
+
+class EditorTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.prefs = Path(temp.name) / "prefs.json"
+        self.journal = Path(temp.name) / "changes.json"
+        self.prefs.write_text("{}")
+        root = self.root = tk.Tk()
+        self.errors = []
+        root.report_callback_exception = lambda *exc: self.errors.append(exc)
+        self.store = Store(self.prefs, self.journal, set)
+        self.editor = Editor(root, self.store, None, fixture=True)
+        self.addCleanup(self.finish)
+        root.update()
+        self.editor.open_page("Conf Edit")
+        root.update()
+
+    def finish(self):
+        self.editor.show("current")
+        self.editor.close()
+        self.editor.pool.shutdown(wait=True)
+        self.editor.playback_checks.shutdown(wait=True)
+        self.assertFalse(self.errors, self.errors)
+
+    def wait_for_checks(self):
+        end = time.monotonic() + 4
+        while self.editor.checks and time.monotonic() < end:
+            self.root.update()
+            time.sleep(.01)
+        self.assertFalse(self.editor.checks)
+
+    def test_keyboard_drafts_deband_favorites_and_comparison(self):
+        e = self.editor
+        e.add()
+        e.name.set("Snowfall")
+        e.config.insert("end", "deband=yes")
+        e.deband_values["deband-iterations"].set("17")
+        self.assertFalse(e.save())
+        e.deband_values["deband-iterations"].set("2")
+        e.config.focus_force()
+        self.root.update()
+        e.config.event_generate("<Control-Return>")
+        self.root.update()
+        self.assertEqual(e.text(), "deband=yes\ndeband-iterations=2")
+        self.assertEqual(e.active_index(), 0)
+        e.toggle_favorite()
+        e.duplicate()
+        e.name.set("Rainfall")
+        e.config.insert("end", "\n# edited")
+        self.assertTrue(e.save())
+        e.toggle_favorite()
+        e.open_switcher()
+        e.set_comparison_preset("A", 0)
+        e.set_comparison_preset("B", 1)
+        e.toggle_comparison()
+        self.assertEqual(e.active_index(), 1)
+        e.switcher.set_compact(True)
+        e.use_favorite(1)
+        self.assertEqual(e.active_index(), 0)
+        e.config.insert("end", "\n# unsaved")
+        with patch("theme_dialogs.askyesnocancel", return_value=None):
+            e.reload()
+            self.assertTrue(e.dirty())
+        reopened = Store(self.prefs, self.journal, set)
+        self.assertTrue(reopened.compact_mode)
+        self.assertEqual(reopened.favorite_rows(reopened.current["presets"]), {1: 0, 2: 1})
+        self.assertEqual(reopened.comparison_rows(reopened.current["presets"]), {"A": 0, "B": 1})
+        self.assertNotIn("unsaved", json.dumps(reopened.current))
+
+    def test_async_playback_checks_and_override_isolation(self):
+        e = self.editor
+        e.add()
+        e.name.set("Clouds")
+        self.assertTrue(e.save())
+        e.toggle_live()
+        e.pids = {42}
+        e.playing_show = ("series", "Demo")
+        e.playing_locator = ("file", "example", "")
+        e.refresh_subtitles()
+        e.subtitle_size.set(125)
+        with patch.object(e.player, "current_locator", return_value=e.playing_locator), patch.object(e, "poll_live"):
+            e.save_subtitles()
+            e.save(activate=True)
+            self.wait_for_checks()
+            self.assertEqual(self.store.show_row("series", e.document["presets"]), 0)
+            self.assertEqual(self.store.subtitles["series"]["size"], 125)
+            e.preset_override.set(True)
+            e.toggle_preset_override()
+            e.global_override.set(True)
+            e.toggle_global_subtitles()
+            self.assertEqual(self.store.show_row("series", e.document["presets"]), 0)
+            self.assertEqual(self.store.subtitles["series"]["size"], 125)
+            e.global_override.set(False)
+            e.toggle_global_subtitles()
+            e.save_subtitles(reset=True)
+            e.playing_show = None
+            self.wait_for_checks()
+            self.assertIn("series", self.store.subtitles)
+        e.pids = set()
+
+    def test_modal_actions_recheck_targets(self):
+        e = self.editor
+        e.add()
+        e.name.set("Review target")
+        self.assertTrue(e.save())
+        before = e.store.current
+        with patch("theme_dialogs.askyesno", side_effect=lambda *a, **k: e.show("current") or True), \
+                patch("theme_dialogs.showinfo") as warning:
+            e.delete()
+            warning.assert_called_once()
+        self.assertEqual(e.store.current, before)
+        with patch.object(e, "fixture", False), patch.object(e, "executable", self.prefs), \
+                patch.object(e, "find_plezy", side_effect=[{42}, {43}]), \
+                patch("theme_dialogs.askyesno", return_value=True), patch("theme_dialogs.showerror"), \
+                patch("editor.request_close") as close:
+            e.open_plezy()
+            close.assert_not_called()
+
+    def test_changed_video_cannot_receive_the_previous_series_choice(self):
+        e = self.editor
+        e.add()
+        e.name.set("Changing video")
+        self.assertTrue(e.save())
+        e.toggle_live()
+        e.pids = {42}
+        e.playing_locator = ("file", "before", "")
+        e.playing_show = ("series", "Demo")
+        with patch.object(e.player, "current_locator", return_value=("file", "after", "")), \
+                patch.object(e, "poll_live"):
+            self.assertTrue(e.save(activate=True))
+            self.wait_for_checks()
+            self.assertIsNone(e.pending_show_choice)
+            self.assertIsNone(e.store.show_row("series", e.document["presets"]))
+        e.pids = set()
+
+    def test_launch_guard_failed_poll_recovery_and_monitor_bounds(self):
+        e = self.editor
+        with patch("editor.launch") as launch:
+            e.open_plezy()
+            launch.assert_not_called()
+        e.live_task.result(timeout=3)
+        e.live_task = Future()
+        e.live_task.set_exception(RuntimeError("private detail"))
+        e.poll_live()
+        self.assertNotIn("private detail", e.error)
+        self.assertIn("Playback", e.error)
+        self.assertEqual(e.live_task.result(timeout=3)[0], ("off", ()))
+        with patch("windows.work_area", return_value=(0, 0, 800, 600)):
+            restore_window(self.root, [-3000, 9000, 2500, 2000])
+            self.root.update()
+            self.assertGreaterEqual(self.root.winfo_x(), 0)
+            self.assertLessEqual(self.root.winfo_width() + self.root.winfo_x(), 800)
+            self.assertLessEqual(self.root.winfo_height() + self.root.winfo_y(), 600)
+            self.assertTrue(e.viewport.horizontal.winfo_ismapped())
+            self.assertTrue(e.viewport.vertical.winfo_ismapped())

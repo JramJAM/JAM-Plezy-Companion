@@ -12,6 +12,15 @@ $deviceNamePattern = '\A(?=.{1,253}\z)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[
 $screenshotName = '^.+ \[[0-9]+-[0-5][0-9]-[0-5][0-9]\.[0-9]{3}\]\.(jpe?g|png|webp|jxl|avif)$'
 $retrySeconds = 15
 
+function Write-WatcherMessage([string]$Message) {
+    Write-Host "TailShots: $Message"
+}
+
+trap {
+    Write-WatcherMessage 'Watcher stopped unexpectedly. Check access to the folder and the application files.'
+    exit 1
+}
+
 function Find-PlezyExecutable {
     $installFolders = @(
         (Join-Path $env:LOCALAPPDATA 'Programs\Plezy')
@@ -49,9 +58,20 @@ function Get-PlezyScreenshotFolder {
     $folder = '~/Pictures'
     if (Test-Path -LiteralPath $preferencesFile -PathType Leaf) {
         $preferences = Get-Content -LiteralPath $preferencesFile -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($null -eq $preferences) { throw "Plezy's preferences could not be read from '$preferencesFile'." }
+        if ($null -eq $preferences) { throw "Plezy's preferences could not be read." }
+        $text = $preferences.mpv_config_text
+        if ($null -eq $text -and $preferences.mpv_config_entries) {
+            $entries = $preferences.mpv_config_entries
+            if ($entries -is [string]) { $entries = $entries | ConvertFrom-Json }
+            $text = @(foreach ($entry in $entries) {
+                if ($null -eq $entry.isEnabled -or $entry.isEnabled -eq $true) {
+                    '{0}={1}' -f $entry.key, $entry.value
+                }
+            }) -join [Environment]::NewLine
+        }
+        # Match the player's options map. Repeated keys keep their original order.
         $configuredFolders = [ordered]@{}
-        foreach ($line in ($preferences.mpv_config_text -split '\r?\n')) {
+        foreach ($line in ($text -split '\r?\n')) {
             if ($line -cmatch '^\s*(screenshot-dir(?:ectory)?)\s*=\s*(.*)$') {
                 $key = $Matches[1]
                 $value = $Matches[2].Trim()
@@ -76,10 +96,28 @@ function Get-PlezyScreenshotFolder {
     return [IO.Path]::GetFullPath([IO.Path]::Combine((Split-Path -LiteralPath $executable), $folder))
 }
 
+function Get-DeletionSettings {
+    # Match Python's case-sensitive keys and require this exact watcher configuration.
+    $raw = [IO.File]::ReadAllText($SettingsFile)
+    if (-not $raw.TrimStart().StartsWith('{')) { return }
+    $settings = $raw | ConvertFrom-Json
+    if ($settings.PSObject.Properties.Name -cnotcontains 'screenshots') { return }
+    $shots = $settings.screenshots
+    $fields = $shots.PSObject.Properties.Name
+    if ($fields -ccontains 'delete_after_sending' -and
+        $fields -ccontains 'host' -and $shots.host -is [string] -and $shots.host -ceq $Device -and
+        $fields -ccontains 'folder' -and $shots.folder -is [string] -and $shots.folder -ceq $requestedFolder) {
+        return $shots
+    }
+}
+
 function Get-PlezyScreenshots {
-    if (-not (Test-Path -LiteralPath $ScreenshotFolder -PathType Container)) { return }
+    if (-not (Test-Path -LiteralPath $ScreenshotFolder -PathType Container)) {
+        throw 'The screenshot folder is not available.'
+    }
     Get-ChildItem -LiteralPath $ScreenshotFolder -File -Force -Filter '*].*' |
-        Where-Object { $_.Name -match $screenshotName -and -not $_.LinkType }
+        Where-Object { $_.Name -match $screenshotName -and -not $_.LinkType -and
+                       -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) }
 }
 
 function Send-TaildropFile([string]$Path) {
@@ -94,16 +132,15 @@ function Send-TaildropFile([string]$Path) {
 
     $process = [System.Diagnostics.Process]::Start($processInfo)
     try {
-        $output = $process.StandardOutput.ReadToEndAsync()
-        $errors = $process.StandardError.ReadToEndAsync()
+        # Drain both streams without retaining file paths or device details.
+        $output = $process.StandardOutput.BaseStream.CopyToAsync([IO.Stream]::Null)
+        $errors = $process.StandardError.BaseStream.CopyToAsync([IO.Stream]::Null)
         if (-not $process.WaitForExit(60000)) {
-            if (-not $process.HasExited) { $process.Kill() }
-            throw 'Taildrop timed out after 60 seconds.'
+            try { if (-not $process.HasExited) { $process.Kill() } }
+            finally { throw [System.TimeoutException]::new('Taildrop timed out after 60 seconds.') }
         }
         if ($process.ExitCode -ne 0) {
-            $details = @($errors.GetAwaiter().GetResult().Trim(), $output.GetAwaiter().GetResult().Trim()) |
-                Where-Object { $_ }
-            throw ('Taildrop exited with code {0}. {1}' -f $process.ExitCode, ($details -join ' '))
+            throw 'Taildrop failed.'
         }
     }
     finally {
@@ -111,8 +148,12 @@ function Send-TaildropFile([string]$Path) {
     }
 }
 
-if ($Device -notmatch $deviceNamePattern) { throw 'Invalid Tailscale hostname.' }
+if ($Device -notmatch $deviceNamePattern) {
+    Write-WatcherMessage 'Enter a valid Tailscale hostname.'
+    exit 1
+}
 $destination = "${device}:"
+$requestedFolder = $ScreenshotFolder
 
 if (-not $DryRun) {
     $tailscaleCommand = Get-Command tailscale.exe -CommandType Application -ErrorAction SilentlyContinue |
@@ -120,56 +161,72 @@ if (-not $DryRun) {
     $tailscale = if ($tailscaleCommand) { $tailscaleCommand.Source }
         else { Join-Path $env:ProgramFiles 'Tailscale\tailscale.exe' }
     if (-not (Test-Path -LiteralPath $tailscale -PathType Leaf)) {
-        throw 'Tailscale CLI was not found. Install Tailscale before starting the watcher.'
+        Write-WatcherMessage 'Tailscale CLI was not found. Install Tailscale before starting the watcher.'
+        exit 1
     }
 }
 
-$mutex = New-Object System.Threading.Mutex($false, 'Local\PlezyScreenshotTaildrop')
+$mutexName = 'Local\PlezyScreenshotTaildrop'
+if ($DryRun) { $mutexName += 'Preview' }
+$mutex = New-Object System.Threading.Mutex($false, $mutexName)
 $ownsMutex = $false
 try {
     try { $ownsMutex = $mutex.WaitOne(0) }
     catch [System.Threading.AbandonedMutexException] { $ownsMutex = $true }
-    if (-not $ownsMutex) { throw 'A Plezy screenshot watcher is already running in this Windows session.' }
-
-    if (-not $PSBoundParameters.ContainsKey('ScreenshotFolder')) {
-        $ScreenshotFolder = Get-PlezyScreenshotFolder
+    if (-not $ownsMutex) {
+        Write-WatcherMessage 'A screenshot watcher is already running in this Windows session.'
+        exit 1
     }
-    if ([string]::IsNullOrWhiteSpace($ScreenshotFolder) -or (Test-Path -LiteralPath $ScreenshotFolder -PathType Leaf)) {
-        throw 'The screenshot path must be a directory.'
+
+    $stop = [Console]::OpenStandardInput().ReadAsync((New-Object byte[] 1), 0, 1)
+    if (-not $PSBoundParameters.ContainsKey('ScreenshotFolder')) {
+        try { $ScreenshotFolder = Get-PlezyScreenshotFolder }
+        catch {
+            Write-WatcherMessage 'Could not read the Plezy screenshot folder. Choose a folder with Browse.'
+            exit 1
+        }
+    }
+    if ($ScreenshotFolder -notmatch '^(?:[a-z]:[\\/]|[\\/]{2})' -or
+        (Test-Path -LiteralPath $ScreenshotFolder -PathType Leaf)) {
+        Write-WatcherMessage 'Choose a screenshot folder using its full path.'
+        exit 1
     }
 
     $known = @{}
-    foreach ($file in Get-PlezyScreenshots) {
-        $known[$file.FullName] = $file.CreationTimeUtc
-    }
+    $needsBaseline = $true
     $pending = @{}
     $deletions = New-Object System.Collections.ArrayList
     if ($SettingsFile -and -not $DryRun) {
-        Add-Type -Path (Join-Path $PSScriptRoot 'TailShotsDeletion.cs')
+        Add-Type -LiteralPath (Join-Path $PSScriptRoot 'TailShotsDeletion.cs')
     }
 
-    if (-not $DryRun) {
+    if (-not $DryRun -and -not $stop.IsCompleted) {
         try { Start-PlezyIfNeeded }
-        catch { Write-Warning "Plezy could not be started. $($_.Exception.Message)" }
+        catch { Write-WatcherMessage 'Plezy could not be started. Open it from the Start menu.' }
     }
 
-    Write-Host "Watching: $ScreenshotFolder"
-    Write-Host "Taildrop destination: $device. Skipped $($known.Count) existing screenshot(s). Use Stop watching to finish."
-    if ($DryRun) { Write-Host 'Dry run enabled. Screenshots will only be listed.' }
-
-    $stop = [Console]::OpenStandardInput().ReadAsync((New-Object byte[] 1), 0, 1)
-    while (-not $stop.Wait(1000)) {
+    while (-not $stop.IsCompleted) {
         foreach ($task in $deletions.ToArray()) {
             if ($task.IsCompleted) {
-                Write-Host ($task.GetAwaiter().GetResult())
+                Write-WatcherMessage ($task.GetAwaiter().GetResult())
                 $deletions.Remove($task)
             }
         }
         try { $files = @(Get-PlezyScreenshots) }
         catch {
-            Write-Warning "Could not scan the screenshot folder. Retrying in $retrySeconds seconds. $($_.Exception.Message)"
+            $needsBaseline = $true
+            Write-WatcherMessage "Waiting for folder access. Retrying in $retrySeconds seconds."
             if ($stop.Wait($retrySeconds * 1000)) { break }
             continue
+        }
+        if ($needsBaseline) {
+            # A disconnected drive can return with an unrelated backlog. Never send that backlog.
+            $pending.Clear()
+            foreach ($file in $files) { $known[$file.FullName] = $file.CreationTimeUtc }
+            $needsBaseline = $false
+            $mode = if ($DryRun) { 'Dry run only.' } else { 'Sending enabled.' }
+            Write-WatcherMessage "Watching for new screenshots. $mode"
+            Write-WatcherMessage "Skipped $($files.Count) existing screenshot(s). Use Stop watching to finish."
         }
 
         $present = @{}
@@ -188,7 +245,7 @@ try {
                 ($capture.RetryAt -ne [DateTime]::MinValue -and
                  ($capture.Length -ne $file.Length -or $capture.Written -ne $file.LastWriteTimeUtc))) {
                 $pending.Remove($path)
-                Write-Host "Skipped reused filename '$($file.Name)'. Kept for manual handling."
+                Write-WatcherMessage 'Skipped reused filename. Kept for manual handling.'
                 continue
             }
             if ($capture.Length -ne $file.Length -or $capture.Written -ne $file.LastWriteTimeUtc) {
@@ -202,34 +259,48 @@ try {
             try { $readLock = [IO.File]::Open($path, 'Open', 'Read', 'Read') }
             catch [System.IO.IOException] { continue }
             catch [System.UnauthorizedAccessException] {
-                Write-Warning "Could not read '$($file.Name)'. Retrying in $retrySeconds seconds. $($_.Exception.Message)"
+                Write-WatcherMessage "Cannot read a screenshot. Retrying in $retrySeconds seconds."
                 $capture.RetryAt = [DateTime]::UtcNow.AddSeconds($retrySeconds)
                 continue
             }
 
             try {
                 $file.Refresh()
-                if ($file.CreationTimeUtc -ne $known[$path]) { $pending.Remove($path); continue }
+                if ($stop.IsCompleted) { break }
+                if ($file.CreationTimeUtc -ne $known[$path] -or $file.LinkType -or
+                    ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    $pending.Remove($path)
+                    continue
+                }
                 if ($file.Length -ne $capture.Length -or $file.LastWriteTimeUtc -ne $capture.Written) { continue }
 
-                if ($DryRun) { Write-Host "Would send '$($file.Name)' to $device." }
+                if ($DryRun) {
+                    $pending.Remove($path)
+                    Write-WatcherMessage "Would send '$($file.Name)'."
+                }
                 else {
                     Send-TaildropFile -Path $path
-                    Write-Host "Sent '$($file.Name)' to $device."
+                    $pending.Remove($path)
+                    Write-WatcherMessage 'Screenshot sent.'
                     if ($SettingsFile -and [IO.File]::Exists($SettingsFile)) {
                         try {
-                            $settings = [IO.File]::ReadAllText($SettingsFile) | ConvertFrom-Json
-                            if ($true -eq $settings.screenshots.delete_after_sending) {
-                                [void]$deletions.Add([TailShotsDeletion]::AfterSend($path, $readLock.SafeFileHandle))
+                            $shots = Get-DeletionSettings
+                            if ($shots) {
+                                $task = [TailShotsDeletion]::AfterSend(
+                                    $path, $readLock.SafeFileHandle, $shots.delete_after_sending)
+                                if ($task) { [void]$deletions.Add($task) }
                             }
                         }
-                        catch { Write-Warning "Screenshot sent; deletion was not scheduled. $_" }
+                        catch { Write-WatcherMessage 'Screenshot sent. Could not verify deletion settings. File kept.' }
                     }
                 }
+            }
+            catch [System.TimeoutException] {
                 $pending.Remove($path)
+                Write-WatcherMessage 'Transfer timed out. File kept. Check delivery before trying again manually.'
             }
             catch {
-                Write-Warning "Could not send '$($file.Name)' to $device. Retrying in $retrySeconds seconds. $($_.Exception.Message)"
+                Write-WatcherMessage "Transfer failed. Check Tailscale and the receiving device. Retrying in $retrySeconds seconds."
                 $capture.RetryAt = [DateTime]::UtcNow.AddSeconds($retrySeconds)
             }
             finally { $readLock.Dispose() }
@@ -241,10 +312,11 @@ try {
                 $pending.Remove($path)
             }
         }
+        if ($stop.Wait(1000)) { break }
     }
 }
 finally {
-    foreach ($task in $deletions) { Write-Host ($task.GetAwaiter().GetResult()) }
+    foreach ($task in $deletions) { Write-WatcherMessage ($task.GetAwaiter().GetResult()) }
     if ($ownsMutex) { $mutex.ReleaseMutex() }
     $mutex.Dispose()
 }
