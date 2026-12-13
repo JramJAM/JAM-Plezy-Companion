@@ -7,9 +7,11 @@ JAM Plezy Companion is an independent Windows add-on for [Plezy, the media playe
 **Plezy and Companion are separate downloads.** If you already have Plezy, skip to the second download.
 
 1. **[Download Plezy for Windows from edde746’s GitHub releases](https://github.com/edde746/plezy/releases/latest)** — choose `plezy-windows-installer.exe` under **Assets**.
-2. **[Download JAM Plezy Companion for Windows (20261213 ZIP)](https://github.com/JramJAM/JAM-Plezy-Companion/releases/download/20261213/JAM.Plezy.Companion-20261213.zip)**.
+2. **[Download JAM Plezy Companion for Windows][companion-release]** — choose the **JAM Plezy Companion** ZIP under **Assets**.
 
-[First installation](#first-installation) · [Upgrade Companion](#upgrade-an-existing-copy) · [Companion release notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/20261213)
+[First installation](#first-installation) · [Upgrade Companion](#upgrade-an-existing-copy) · [Companion release notes][companion-release]
+
+[companion-release]: https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest
 
 ![The starting screen with Conf Edit, Subtitles and TailShots, plus the launch options](docs/screenshots/modules.png)
 
@@ -25,18 +27,18 @@ JAM Plezy Companion is an independent Windows add-on for [Plezy, the media playe
 
 1. If you need Plezy, open [edde746’s latest Plezy release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once under your Windows account, then close it so it can save its settings.
 2. Install Python if needed. Use a Windows installer, keep Tcl/Tk enabled and add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell.
-3. Download the Companion ZIP above or open the [latest Companion release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the JAM Plezy Companion ZIP. Skip the **Source code** downloads. For release **20261213**, GitHub saves **JAM Plezy Companion-20261213.zip** as `JAM.Plezy.Companion-20261213.zip`.
+3. Open the [latest Companion release][companion-release]. Under **Assets**, choose the **JAM Plezy Companion** ZIP. Skip the **Source code** downloads.
 4. Right-click the ZIP and choose **Extract All**. Open the extracted **JAM Plezy Companion** folder. Keep **JAM Plezy Companion.cmd** and the **App** folder together if you move the program.
 5. Follow [Getting Started](#getting-started) to try your first preset. For offline help, open `App/README.md` in a Markdown viewer to see the screenshots or in Notepad to read the text.
 
 ### Upgrade an existing copy
 
-If you use [12122026](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/12122026), you can keep your presets and preferences. Companion reads them from your Windows account.
+Companion reads your presets and preferences from your Windows account, so you can keep them when you upgrade.
 
 1. If you use TailShots, stop watching and clear **Start TailShots watching when Plezy opens**. **Dry run** resets when you close Companion, but **Delete after sending** stays saved.
 2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. If a conflict appears, follow [Troubleshooting](#troubleshooting) before continuing.
 3. Back up both [settings folders](#where-settings-are-saved) to a private location. If you customized `App/modern-color-schemes.json`, keep a separate copy of that file too.
-4. Download the ZIP above and choose **Extract All**. Pick a fresh folder. Under the same Windows account, open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
+4. Download the **JAM Plezy Companion** ZIP from the [latest Companion release][companion-release]. Right-click the ZIP, choose **Extract All** and pick a fresh folder. Under the same Windows account, open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
 5. Check your presets, favorites and series settings. Before restarting TailShots, verify the receiving device, screenshot folder and **Delete after sending** setting. Turn automatic watching back on only if you want it.
 
 ## Getting Started
