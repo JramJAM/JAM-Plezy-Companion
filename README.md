@@ -2,9 +2,14 @@
 
 ## Overview
 
-JAM Plezy Companion lets you compare picture settings while watching a video in [Plezy](https://github.com/edde746/plezy) on Windows. Save a group of settings as a **preset**, choose a favorite for each series and adjust subtitle size and position. **TailShots** can send new screenshots to another device you own.
+JAM Plezy Companion is an independent Windows add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). Compare picture settings while watching a video, save a group of settings as a **preset**, choose a favorite for each series and adjust subtitle size and position. **TailShots** can send new screenshots to another device you own.
 
-**[Download the Windows ZIP for 20261213](https://github.com/JramJAM/JAM-Plezy-Companion/releases/download/20261213/JAM.Plezy.Companion-20261213.zip)** · [Release notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/20261213) · [First installation](#first-installation) · [Upgrade an existing copy](#upgrade-an-existing-copy)
+**Plezy and Companion are separate downloads.** If you already have Plezy, skip to the second download.
+
+1. **[Download Plezy for Windows from edde746’s GitHub releases](https://github.com/edde746/plezy/releases/latest)** — choose `plezy-windows-installer.exe` under **Assets**.
+2. **[Download JAM Plezy Companion for Windows (20261213 ZIP)](https://github.com/JramJAM/JAM-Plezy-Companion/releases/download/20261213/JAM.Plezy.Companion-20261213.zip)**.
+
+[First installation](#first-installation) · [Upgrade Companion](#upgrade-an-existing-copy) · [Companion release notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/tag/20261213)
 
 ![The starting screen with Conf Edit, Subtitles and TailShots, plus the launch options](docs/screenshots/modules.png)
 
@@ -18,9 +23,9 @@ JAM Plezy Companion lets you compare picture settings while watching a video in 
 
 ### First installation
 
-1. Install Plezy. Open it once under your Windows account, then close it so it can save its settings.
+1. If you need Plezy, open [edde746’s latest Plezy release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once under your Windows account, then close it so it can save its settings.
 2. Install Python if needed. Use a Windows installer, keep Tcl/Tk enabled and add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell.
-3. Use the download link above or open the [latest Companion release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the JAM Plezy Companion ZIP. Skip the **Source code** downloads. For release **20261213**, GitHub saves **JAM Plezy Companion-20261213.zip** as `JAM.Plezy.Companion-20261213.zip`.
+3. Download the Companion ZIP above or open the [latest Companion release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the JAM Plezy Companion ZIP. Skip the **Source code** downloads. For release **20261213**, GitHub saves **JAM Plezy Companion-20261213.zip** as `JAM.Plezy.Companion-20261213.zip`.
 4. Right-click the ZIP and choose **Extract All**. Open the extracted **JAM Plezy Companion** folder. Keep **JAM Plezy Companion.cmd** and the **App** folder together if you move the program.
 5. Follow [Getting Started](#getting-started) to try your first preset. For offline help, open `App/README.md` in a Markdown viewer to see the screenshots or in Notepad to read the text.
 

@@ -2,10 +2,14 @@
 
 Use the current global AGENTS.md for task scope, protection, delegation, testing, cleanup and release policy. Inspection alone is read-only. These notes describe the owner's development checkout.
 
+## Plezy player
+
+Use [edde746/plezy](https://github.com/edde746/plezy) as the authoritative source for the separate Plezy player and for checking compatibility. Direct users to [the author's latest release](https://github.com/edde746/plezy/releases/latest) in setup instructions and release notes. Verify the Windows installer filename before naming it. Keep player downloads separate from Companion downloads.
+
 ## Development
 
 - Windows, Python 3.10+ with Tk. From the root use `uv sync --project App --locked` and `& '.\JAM Plezy Companion.cmd'`. No compilation step. The project and lockfile live in App. Run commands below with a Tk-enabled Python, e.g. `.\App\.venv\Scripts\python.exe` if `python` is a Store alias.
-- Keep the launcher and authoritative public README at the root. App contains runtime code. Use tests for app tests, tools for packaging, docs for screenshots and supplementary guides. The installed Plezy player is a separate application.
+- Keep the launcher and authoritative public README at the root. App contains runtime code. Use tests for app tests, tools for packaging, docs for screenshots and supplementary guides.
 - In App, editor.py owns startup, navigation and playback polling. switcher.py owns both floating layouts and shortcut recording. live.py and windows.py handle local MPV, processes, shortcuts and monitor geometry. Route settings through presets.Store and settings_validation.py. shows.py and show_library.py handle the read-only series cache and saved associations. screenshots.py starts Watch-PlezyScreenshots.ps1, which loads TailShotsDeletion.cs for delayed deletion.
 - Use four spaces, snake_case functions and PascalCase classes. Keep Tk calls on the UI thread. Preserve the existing Windows profile paths, journal format, queue conflict checks, independent overrides and backward compatibility.
 - Use `python -B -m unittest discover -s tests -v` and `python -I -B .github/tools/test_git_privacy.py -v`. The second suite uses disposable local Git repositories. See [development and package checks](docs/development.md) for isolated launches, screenshots and ZIP verification. Distinguish fixture tests from live results in reports and pull requests. Include a screenshot for layout changes.
