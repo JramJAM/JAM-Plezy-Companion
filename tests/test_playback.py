@@ -195,6 +195,62 @@ class EditorTests(unittest.TestCase):
         self.assertEqual(reopened.comparison_rows(reopened.current["presets"]), {"A": 0, "B": 1})
         self.assertNotIn("unsaved", json.dumps(reopened.current))
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux A/B shortcuts")
+    def test_paused_comparison_with_switcher_and_desktop_command(self):
+        import linux_desktop as desktop
+        import linux_start
+
+        e = self.editor
+        for index, name in enumerate(("Morning", "Evening")):
+            e.add()
+            e.name.set(name)
+            e.config.insert("end", f"contrast={index}")
+            self.assertTrue(e.save(activate=True))
+            e.set_comparison_preset("AB"[index], index)
+        e.open_switcher()
+        self.root.update()
+        switcher = e.switcher
+        player = PlayerStub()
+        player.paused = True
+        isolated = desktop.address(self.journal)
+        with (patch.object(e, "fixture", False), patch.object(e, "poll_live"),
+              patch.object(e, "find_plezy", return_value={42}), patch("live.Pipe", return_value=player),
+              patch.object(desktop, "address", return_value=isolated), desktop.single_instance() as server):
+            desktop.listen(server, e)
+            e.pids = e.observed_pids = {42}
+            e.shortcut_video_active = True
+            switcher.open_key_recorder()
+            self.root.update()
+            switcher.key_recorder.field.event_generate("<KeyPress-k>")
+            switcher.key_recorder.save.invoke()
+            self.root.update()
+            self.assertEqual(e.comparison_shortcut.label, "K")
+            self.assertFalse(e.favorite_rows)
+            switcher.key_button.focus_force()
+            self.root.update()
+            switcher.key_button.event_generate("<KeyPress-k>")
+            switcher.key_button.event_generate("<KeyRelease-k>")
+
+            def process_shortcut():
+                self.root.update()
+                self.root.after_cancel(e.shortcut_job)
+                e.poll_shortcuts()
+                self.wait_for_checks()
+
+            process_shortcut()
+            self.assertEqual(e.active_index(), 0)
+            switcher.window.withdraw()
+            self.root.update()
+            linux_start.main(["--compare"])
+            process_shortcut()
+            self.assertEqual(e.active_index(), 1)
+            player.idle = True
+            linux_start.main(["--compare"])
+            process_shortcut()
+            self.assertEqual(e.active_index(), 1)
+            self.assertFalse(e.shortcut_video_active)
+            self.root.tk.deletefilehandler(server)
+
     def test_async_playback_checks_and_override_isolation(self):
         e = self.editor
         e.add()

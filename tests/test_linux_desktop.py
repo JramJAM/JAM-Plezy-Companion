@@ -144,6 +144,45 @@ class DesktopTests(unittest.TestCase):
         for bad in (None, "Off", {"keysym": "Alt_L", "modifiers": 8}, {"keysym": "q", "modifiers": -1}):
             self.assertIsNone(desktop.KeyboardShortcut.from_saved(bad))
 
+    def test_desktop_comparison_key_is_opt_in_and_preserves_other_bindings(self):
+        import linux_shortcuts as shortcuts
+        try:
+            from gi.repository import Gio, GLib
+        except ImportError:
+            self.skipTest("Optional GNOME settings unavailable")
+        backend = Gio.memory_settings_backend_new()
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="other"):
+            self.assertIsNone(shortcuts.desktop_shortcut(backend))
+        with patch.dict(os.environ, XDG_CURRENT_DESKTOP="zorin:GNOME"):
+            key = shortcuts.desktop_shortcut(backend)
+            if key is None:
+                self.skipTest("Optional GTK or GNOME shortcut schemas unavailable")
+            other_path = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
+            other = key.settings(shortcuts.CUSTOM, other_path)
+            other.set_string("binding", "<Alt><Primary>b")
+            key.media.set_strv(shortcuts.LIST, [other_path])
+            with self.assertRaisesRegex(ValueError, "already assigned"):
+                key.set_enabled(True)
+            self.assertFalse(key.enabled())
+            self.assertIsNone(key.entry.get_user_value("command"))
+            other.set_string("binding", "<Control><Alt>q")
+            key.set_enabled(True)
+            key.set_enabled(True)
+            self.assertEqual(key.media.get_strv(shortcuts.LIST), [other_path, shortcuts.PATH])
+            command = GLib.shell_parse_argv(key.entry.get_string("command"))[1]
+            self.assertEqual(command, [str(linux_start.LAUNCHER), "--compare"])
+            reopened = shortcuts.desktop_shortcut(backend)
+            self.assertTrue(reopened.enabled())
+            reopened.set_enabled(False)
+            self.assertEqual(key.media.get_strv(shortcuts.LIST), [other_path])
+            self.assertIsNone(key.entry.get_user_value("command"))
+            self.assertEqual(other.get_string("binding"), "<Control><Alt>q")
+            key.entry.set_string("name", "User entry")
+            key.entry.apply()
+            with self.assertRaisesRegex(ValueError, "left unchanged"):
+                key.set_enabled(True)
+            self.assertEqual(key.entry.get_string("name"), "User entry")
+
     def test_menu_paths_and_removal(self):
         with tempfile.TemporaryDirectory() as tmp:
             launcher = Path(tmp) / 'Film été $1 50% "new".sh'

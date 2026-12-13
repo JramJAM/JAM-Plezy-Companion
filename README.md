@@ -23,7 +23,7 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
 
 - **Windows** with the [Plezy player for Windows](https://github.com/edde746/plezy/releases/latest), or **Linux** with Plezy for Linux. The Linux steps were checked on Zorin OS 18.2 (64-bit Intel or AMD). Use a Wayland desktop with XWayland. Companion also opens on X11, but [Plezy 2.26 requires Wayland for video](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc).
 - **Windows** needs [Python for Windows](https://www.python.org/downloads/windows/), version 3.10 or newer with Tcl/Tk (Tkinter). No extra Python packages are needed.
-- **Linux** needs Python 3.10 or later with Tk. The setup command below can supply Tk on Zorin OS. For desktop colors and fonts, keep the usual Zorin packages `python3-gi` and `gir1.2-gtk-3.0` installed.
+- **Linux** needs Python 3.10 or later with Tk. The setup command below can supply Tk on Zorin OS. For desktop colors, fonts and the optional Zorin shortcut button, keep the usual Zorin packages `python3-gi` and `gir1.2-gtk-3.0` installed.
 - **TailShots** uses Windows PowerShell on Windows and Python on Linux. Sending files requires [Tailscale with Taildrop](https://tailscale.com/docs/features/taildrop) on both devices and a working connection. You can use the other modules without Tailscale.
 
 ## Installation
@@ -125,9 +125,16 @@ Select a saved preset and click **Add favorite**. You can pin up to six. Open **
 2. Turn on **Global shortcuts** on Windows or **In-app shortcuts** on Linux to use **Ctrl+Shift+F1** through **Ctrl+Shift+F6** for your favorites. Each slot keeps its key until you remove that favorite.
 3. For a separate A/B shortcut, click **Global key…** on Windows or **In-app key…** on Linux, press a combination and click **Save key**. To assign Tab or Esc, enable **Record Tab or Esc as a shortcut** first. Use **Turn off** to release the saved key.
 
-Shortcuts work while Companion detects a playing or paused video. Windows global keys work across applications. Linux in-app keys work while a Companion window has focus. Choose a combination you rarely use. A single letter could interrupt typing in other windows. If a key is unavailable, choose another or use the buttons.
+Shortcuts work while Companion detects a playing or paused video. The shortcuts checkbox controls favorites only. Windows global keys work across applications. Choose a combination you rarely use so it won't interrupt typing. On Linux, click Companion or its switcher to use an in-app key. Clicking the video sends your keys to Plezy, even if the switcher stays on top.
 
-**System-wide keys on Zorin OS** are optional. Open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and select a key combination. For its command, put the full path to the launcher in double quotes and add a space followed by `--favorite 1` for the first favorite or `--compare` for A/B. You can use slots 1 through 6. Keep **In-app shortcuts** on for favorites. Save an A/B key in Companion to enable comparison. These commands only act while Companion is open. Turn off the corresponding shortcut in Companion to stop it responding.
+**Switch from the video on Zorin OS**
+
+1. Save an **In-app key…** for A/B and choose two different presets.
+2. In the full switcher, select **Set Ctrl+Alt+B for Plezy…** and confirm. Zorin reserves this combination across all apps, even when Companion is closed.
+3. Keep Companion open, click the video and press **Ctrl+Alt+B**. Press it again to switch back. Your original key still works inside Companion.
+4. To release the combination, select **Remove desktop Ctrl+Alt+B…**. Do this before moving or deleting Companion because the shortcut uses the launcher's location.
+
+**Other desktop shortcuts** — If the button is missing or the keys are already taken, open **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and choose a free combination. Put the full path to the launcher in double quotes, then a space and `--compare` for A/B or `--favorite 1` for the first favorite. You can use slots 1 through 6. Keep an A/B key set for comparison or **In-app shortcuts** on for favorites. Remove manually added shortcuts in Keyboard Settings.
 
 On Linux, the switcher moves behind the editor while you use **Themes**, browse for a folder or answer an editor prompt. It returns to the front when you close those windows.
 

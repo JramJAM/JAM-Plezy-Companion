@@ -183,8 +183,8 @@ class FloatingSwitcher:
         footer = self.appearance.make(tk.Frame, container, bg=self.colors.bg)
         footer.grid(sticky="ew", pady=(9, 0))
         if not WINDOWS:
-            help_text = editor.label(container, "Keys work in Companion during playback. For system-wide keys, "
-                                     "assign launcher commands in Keyboard Settings. See the manual.",
+            help_text = editor.label(container, "Click Companion to use in-app keys. The checkbox above "
+                                     "controls favorite shortcuts only.",
                                      color=self.colors.muted, size=9)
             help_text.configure(wraplength=inner_width, justify="left")
             help_text.grid(sticky="ew", pady=(4, 0))
@@ -307,6 +307,30 @@ class FloatingSwitcher:
         self.key_label.configure(wraplength=width - 20, justify="left")
         self.comparison_note = editor.label(body, "", bg=self.colors.panel, color=self.colors.muted, size=9)
         self.comparison_note.configure(wraplength=width - 20, justify="left")
+        self.desktop_key = None
+        if not WINDOWS and not editor.fixture:
+            from linux_shortcuts import desktop_shortcut
+            self.desktop_key = desktop_shortcut()
+            if self.desktop_key:
+                self.desktop_button = ttk.Button(body, command=self.change_desktop_key)
+                self.desktop_button.grid(row=6, columnspan=2, sticky="ew", pady=(5, 0))
+
+    def change_desktop_key(self):
+        enable = not self.desktop_key.enabled()
+        if enable and not self.editor.comparison_shortcut:
+            messagebox.showinfo("Set an A/B key", "Choose an in-app key first to enable A/B shortcuts.",
+                                parent=self.window)
+            return
+        question = ("Add Ctrl+Alt+B to Keyboard Settings so you can switch presets from Plezy?\n\n"
+                    "This reserves the keys across all apps, even when Companion is closed. "
+                    "To switch presets, keep Companion open with an in-app A/B key set." if enable else
+                    "Remove Ctrl+Alt+B from Keyboard Settings? Your in-app A/B key will stay the same.")
+        if messagebox.askyesno("Desktop A/B shortcut", question, parent=self.window):
+            try:
+                self.desktop_key.set_enabled(enable)
+            except (OSError, ValueError) as error:
+                messagebox.showerror("Desktop shortcut unchanged", str(error), parent=self.window)
+            self.editor.update_status()
 
     def update_comparison(self, names, choices, target, key, unavailable):
         if names != self.preset_names:
@@ -336,6 +360,11 @@ class FloatingSwitcher:
         self.compact_compare.configure(text=f"Switch to {target}" if target else "Switch A/B",
                                        state="normal" if target else "disabled")
         note = f"{key.label} is unavailable. Choose another key." if key and unavailable else ""
+        if self.desktop_key:
+            enabled = self.desktop_key.enabled()
+            self.desktop_button.configure(text="Remove desktop Ctrl+Alt+B…" if enabled else "Set Ctrl+Alt+B for Plezy…")
+            if enabled and not key:
+                note = "Set an in-app key to use desktop Ctrl+Alt+B."
         if not target:
             note = "Choose two different presets."
         if note:
@@ -357,6 +386,8 @@ class FloatingSwitcher:
         if recorder is None:
             return
         recorder.window.destroy()
+        if not WINDOWS:
+            self.key_button.focus_set()
         if save:
             self.editor.set_comparison_key(key)
         else:

@@ -28,7 +28,7 @@ RUNTIME = COMMON + (
 )
 LINUX = COMMON + (
     "linux_appearance.py", "linux_desktop.py", "linux_player.py", "linux_start.py",
-    "linux_tailshots.py", "jam-plezy-companion.svg",
+    "linux_shortcuts.py", "linux_tailshots.py", "jam-plezy-companion.svg",
 )
 
 
