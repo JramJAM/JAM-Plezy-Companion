@@ -128,7 +128,7 @@ class AppearanceTests(unittest.TestCase):
                     self.assertEqual(root["bg"], main)
                     self.assertEqual(editor.navigation["Conf Edit"].master["bg"], side)
                     self.assertEqual(editor.launch_button.master["bg"], side)
-                    self.assertEqual(style.lookup("Sidebar.TCheckbutton", "background", ["active"]), side)
+                    self.assertEqual(style.lookup("Flat.TButton", "background"), side)
                     for page in editor.pages.values():
                         self.assertEqual(page["bg"], colors.bg)
                     for top in (root, sw.window, dialog):
@@ -142,17 +142,19 @@ class AppearanceTests(unittest.TestCase):
                         if hr == 0:
                             self.assertEqual(bool(value.value), resources.dark and not resources.high_contrast)
                     self.assertEqual(editor.config["bg"], colors.input)
-                    self.assertEqual(editor.listbox["fg"], colors.panel_text)
+                    self.assertEqual(style.lookup("Presets.Treeview", "foreground"), colors.panel_text)
                     rows = [colors.bg, colors.alternate_row, colors.bg]
                     self.assertNotEqual(rows[0], rows[1])
-                    self.assertEqual([editor.listbox.itemcget(i, "bg") for i in range(3)], rows)
+                    tree = editor.preset_tree
+                    tags = [tree.item(i, "tags")[-1] for i in tree.get_children()]
+                    self.assertEqual([str(tree.tag_configure(tag, "background")) for tag in tags], rows)
                     cards = editor.pages["Select Module"].winfo_children()
                     self.assertEqual([c["bg"] for c in cards if isinstance(c, tk.Frame)], rows)
                     tree = editor.show_library.tree
                     self.assertEqual(str(tree.tag_configure("alternate", "background")), colors.alternate_row)
                     self.assertEqual(str(combo["font"]), str(editor.appearance.typeface()))
                     self.assertEqual(editor.config["selectforeground"], colors.selected)
-                    self.assertEqual(sw.key_recorder.field["foreground"], colors.accent)
+                    self.assertEqual(sw.key_recorder.keys.winfo_children()[0]["foreground"], colors.input_text)
                     self.assertEqual(root.tk.call(popup, "cget", "-background"), colors.input)
                     self.assertEqual(style.lookup("Treeview", "foreground", ["selected"]), colors.selected)
                     self.assertEqual(style.lookup("Accent.TButton", "background"), colors.button)

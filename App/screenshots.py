@@ -11,6 +11,8 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 import theme_dialogs
+from workbench import split_page
+from viewport import AutoScrollbar
 
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -50,57 +52,70 @@ class Screenshots:
         self.host = tk.StringVar(page, value=saved.get("host", ""))
         self.folder = tk.StringVar(page, value=saved.get("folder", ""))
         self.dry = tk.BooleanVar(page, value=self.fixture)
-        area = editor.appearance.make(tk.Frame, page, bg=editor.colors.bg)
-        area.pack(fill="both", expand=True, padx=25, pady=19)
-        editor.label(area, "TailShots", size=24, bold=True).pack(anchor="w")
-        editor.label(area, "Tailscale device").pack(anchor="w", pady=(14, 3))
-        self.host_entry = ttk.Entry(area, textvariable=self.host, width=35)
+        colors = editor.colors
+        area, activity = split_page(page, editor, 6, 7)
+        editor.label(area, "TailShots", size=15, bold=True, bg=colors.panel).pack(anchor="w")
+        editor.label(area, "Tailscale device", size=11, bold=True, bg=colors.panel).pack(anchor="w", pady=(22, 6))
+        self.host_entry = ttk.Entry(area, textvariable=self.host, width=30)
         self.host_entry.pack(fill="x")
-        editor.label(area, "Screenshot folder · leave blank to follow Plezy").pack(anchor="w", pady=(12, 3))
-        row = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
+        editor.label(area, "Screenshot folder", size=11, bold=True, bg=colors.panel).pack(anchor="w", pady=(16, 6))
+        row = self.appearance.make(tk.Frame, area, bg=colors.panel)
         row.pack(fill="x")
         self.folder_entry = ttk.Entry(row, textvariable=self.folder)
         self.folder_entry.pack(side="left", expand=True, fill="x")
         self.browse = ttk.Button(row, text="Browse…", command=self.choose_folder)
         self.browse.pack(side="left", padx=(8, 0))
-        self.preview = ttk.Checkbutton(area, text="Dry run (list screenshots without sending)", variable=self.dry,
-                                       style="App.TCheckbutton")
-        self.preview.pack(anchor="w", pady=10)
+        editor.label(area, "Leave blank to follow Plezy.", color=colors.muted, bg=colors.panel).pack(
+            anchor="w", pady=(4, 0))
+        self.appearance.make(tk.Frame, area, height=1, bg=colors.detail).pack(fill="x", pady=16)
+        self.preview = ttk.Checkbutton(area, text="Dry run", variable=self.dry, style="Panel.TCheckbutton")
+        self.preview.pack(anchor="w")
         if self.fixture:
             self.preview.state(["disabled"])
+        self.add_hint(editor, area, "List screenshots without sending.")
         self.delete_after = tk.BooleanVar(page, value=saved.get("delete_after_sending", False))
         ttk.Checkbutton(area, text="Delete after sending", variable=self.delete_after,
-                        style="App.TCheckbutton", command=self.save_deletion).pack(anchor="w")
-        warning = editor.label(area, "Permanently delete the local screenshot 5 seconds after a successful transfer.")
-        warning.pack(anchor="w", pady=(0, 10))
-        actions = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
-        actions.pack(fill="x")
-        self.save = ttk.Button(actions, text="Save settings", command=self.save_settings)
-        self.save.pack(side="left")
-        self.start = ttk.Button(actions, text="Start watching", style="Accent.TButton", command=self.start_watching)
-        self.start.pack(side="left", padx=8)
-        self.stop = ttk.Button(actions, text="Stop watching", command=self.stop_watching, state="disabled")
-        self.stop.pack(side="left")
-        self.status = editor.label(area, "")
+                        style="Panel.TCheckbutton", command=self.save_deletion).pack(anchor="w")
+        self.add_hint(editor, area, "Permanently delete the local screenshot 5 seconds after a successful transfer.")
+        self.save = ttk.Button(area, text="Save settings", command=self.save_settings)
+        self.save.pack(side="bottom", anchor="w", pady=(8, 0))
+
+        heading = self.appearance.make(tk.Frame, activity, bg=colors.panel)
+        heading.pack(fill="x", pady=(0, 16))
+        editor.label(heading, "Activity log", size=15, bold=True, bg=colors.panel).pack(side="left")
+        self.status = editor.label(heading, "", bg=colors.panel)
+        self.status.configure(justify="right", anchor="e", wraplength=250)
         self.set_status("Stopped")
-        self.status.pack(anchor="w", pady=10)
-
-        def wrap_labels(event):
-            for label in (warning, self.status):
-                label.configure(justify="left", wraplength=max(100, event.width - 4))
-
-        area.bind("<Configure>", wrap_labels)
-        log_area = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
+        self.status.pack(side="right", padx=(12, 0))
+        log_area = self.appearance.make(tk.Frame, activity, bg=colors.panel)
         log_area.pack(fill="both", expand=True)
         self.log = editor.appearance.make(tk.Text, log_area, height=6, width=30, wrap="word",
-                                          bg=editor.colors.input, fg=editor.colors.input_text,
+                                          bg=colors.bg, fg=colors.text, padx=8, pady=8,
                                           state="disabled", takefocus=True, highlightthickness=1)
-        scroll = ttk.Scrollbar(log_area, command=self.log.yview)
+        scroll = AutoScrollbar(log_area, command=self.log.yview)
         self.log.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        self.log.pack(side="left", fill="both", expand=True)
+        log_area.columnconfigure(0, weight=1)
+        log_area.rowconfigure(0, weight=1)
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.log.grid(row=0, column=0, sticky="nsew")
         self.log.bind("<Tab>", lambda event: self.move_focus(self.log.tk_focusNext()))
         self.log.bind("<Shift-Tab>", lambda event: self.move_focus(self.log.tk_focusPrev()))
+
+        self.empty = editor.label(self.log, "No activity yet.", bg=colors.bg, color=colors.muted)
+        self.empty.place(relx=.5, rely=.5, anchor="center")
+        actions = self.appearance.make(tk.Frame, activity, bg=colors.panel)
+        actions.pack(anchor="e", pady=(14, 0))
+        self.stop = ttk.Button(actions, text="Stop watching", command=self.stop_watching, state="disabled")
+        self.stop.pack(side="left", padx=(0, 10))
+        self.start = ttk.Button(actions, text="Start watching", style="Accent.TButton", command=self.start_watching)
+        self.start.pack(side="left")
+
+    @staticmethod
+    def add_hint(editor, area, text):
+        label = editor.label(area, text, bg=editor.colors.panel, color=editor.colors.muted)
+        label.configure(width=1, justify="left", wraplength=300)
+        label.pack(fill="x", padx=(24, 0), pady=(4, 16))
+        label.bind("<Configure>", lambda e: e.widget.configure(wraplength=max(100, e.width - 6)))
 
     @staticmethod
     def move_focus(widget):
@@ -236,6 +251,7 @@ class Screenshots:
                     help_text = "the folder and PowerShell access" if os.name == "nt" else "folder access"
                     self.set_status(f"Watcher failed. Check the log and {help_text}.", "error")
                 return
+            self.empty.place_forget()
             self.log.configure(state="normal")
             self.log.insert("end", item)
             if int(self.log.index("end-1c").split(".")[0]) > 201:

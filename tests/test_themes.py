@@ -124,7 +124,9 @@ class ThemeTests(unittest.TestCase):
             editor.select_theme(next(iter(editor.appearance.themes)))
             editor.add()
             root.update()
-            for control in (editor.listbox, editor.config, editor.subtitle_size):
+            self.assertEqual(ttk.Style(root).lookup("Presets.Treeview", "bordercolor", ["focus"]),
+                             editor.colors.focus)
+            for control in (editor.config, editor.subtitle_size):
                 self.assertGreater(int(control["highlightthickness"]), 0)
             entry = editor.name_entry
             entry.event_generate("<FocusOut>")
@@ -223,18 +225,18 @@ class ThemeTests(unittest.TestCase):
                     self.assertEqual(editor.config["fg"], r["inputText"])
                     self.assertEqual(root.tk.call(popup, "cget", "-background"), r["inputBackground"])
                     self.assertIn("# unfinished", editor.text())
-                    self.assertEqual(editor.listbox.itemcget(0, "bg"), r["surface"])
-                    self.assertEqual(editor.listbox.itemcget(1, "bg"), r["alternateSurface"])
+                    self.assertEqual(str(editor.preset_tree.tag_configure("even", "background")), r["surface"])
+                    self.assertEqual(str(editor.preset_tree.tag_configure("odd", "background")), r["alternateSurface"])
                     cards = [w for w in editor.pages["Select Module"].winfo_children() if isinstance(w, tk.Frame)]
                     self.assertEqual([c["bg"] for c in cards], [r["surface"], r["alternateSurface"], r["surface"]])
                     self.assertEqual(editor.screenshots.status["bg"], r["informationBackground"])
                     self.assertEqual(editor.screenshots.status["fg"], r["informationForeground"])
                     self.assertEqual(style.lookup("Treeview", "background", ["selected"]), r["selectedBackground"])
                     self.assertEqual(style.lookup("Treeview", "bordercolor", ["focus"]), r["focusIndicator"])
-                    self.assertEqual(style.lookup("Sidebar.TCheckbutton", "foreground"), r["navigationText"])
-                    disabled = style.lookup("Sidebar.TCheckbutton", "foreground", ["disabled"])
+                    self.assertEqual(style.lookup("Flat.TButton", "foreground"), r["navigationText"])
+                    disabled = style.lookup("Flat.TButton", "foreground", ["disabled"])
                     self.assertGreaterEqual(contrast(disabled, r["navigationBackground"]), 4.5)
-                    self.assertEqual(style.lookup("Navigation.Accent.TButton", "bordercolor"), r["navigationFocus"])
+                    self.assertEqual(style.lookup("Current.Tab.Flat.TButton", "bordercolor", ["focus"]), r["navigationFocus"])
                     for state, action in (("active", "Hover"), ("pressed", "Pressed")):
                         self.assertEqual(style.lookup("Accent.TButton", "background", [state]), r["primary" + action])
                         self.assertEqual(style.lookup("Accent.TButton", "foreground", [state]), r["onPrimary" + action])
@@ -447,24 +449,23 @@ class ThemeTests(unittest.TestCase):
                             if dialog.winfo_exists():
                                 dialog.destroy()
 
-                box = editor.listbox
-                box.selection_clear(0, "end")
-                box.selection_set(editor.rows.index(1))
+                box = editor.preset_tree
                 root.after(150, respond)
-                box.event_generate("<<ListboxSelect>>")
+                box.selection_set("1")
+                root.update()
                 self.assertIsNone(root.grab_current())
-                self.assertEqual(box.curselection(), (editor.rows.index(editor.row),))
+                self.assertEqual(box.selection(), (str(editor.row),))
 
             editor.config.insert("end", "\n# draft")
             switch("Cancel")
             self.assertEqual(editor.row, 0)
             self.assertTrue(editor.text().endswith("# draft"))
-            switch("No")
+            switch("Discard")
             self.assertEqual(editor.row, 1)
             editor.show(0)
             self.assertEqual(editor.text(), "contrast=13")
             editor.config.insert("end", "\n# saved")
-            switch("Yes")
+            switch("Save")
             self.assertEqual(editor.row, 1)
             self.assertEqual(editor.store.current["presets"][0]["text"], "contrast=13\n# saved")
 

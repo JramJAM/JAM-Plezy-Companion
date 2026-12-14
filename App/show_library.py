@@ -10,6 +10,9 @@ from tkinter import ttk
 import theme_dialogs as messagebox
 from settings_validation import valid_text
 from shows import cached_show_titles
+from subtitles import dialogue_scale
+from workbench import split_page
+from viewport import AutoScrollbar
 
 
 POSITIONS = {"bottom": "Bottom", "center": "Middle", "top": "Top"}
@@ -38,47 +41,56 @@ class ShowLibrary:
         self.lookup = self.lookup_job = None
         self.stopping = threading.Event()
         self.reader = ThreadPoolExecutor(max_workers=1)
-        area = editor.appearance.make(tk.Frame, page, bg=editor.colors.bg)
-        area.pack(fill="both", expand=True, padx=25, pady=19)
-        editor.label(area, "Per-Show Settings", size=24, bold=True).pack(anchor="w")
-        editor.label(area, "Search shows").pack(anchor="w", pady=(10, 2))
+        colors = editor.colors
+        area, form = split_page(page, editor, 13, 7)
+        editor.label(area, "Per-Show Settings", size=15, bold=True, bg=colors.panel).pack(anchor="w")
+        editor.label(area, "Search shows", bg=colors.panel).pack(anchor="w", pady=(14, 4))
         self.search = tk.StringVar(page)
         ttk.Entry(area, textvariable=self.search).pack(fill="x")
-        table = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
+        table = editor.appearance.make(tk.Frame, area, bg=colors.panel)
         table.pack(fill="both", expand=True, pady=(8, 0))
         self.tree = ttk.Treeview(table, columns=("show", "preset", "subs"), show="headings",
                                  selectmode="browse", height=6)
         for key, heading in (("show", "Show"), ("preset", "Saved preset"), ("subs", "Saved subtitles")):
-            self.tree.heading(key, text=heading)
+            self.tree.heading(key, text=heading, anchor="w")
         self.update_row_colors()
-        bar = ttk.Scrollbar(table, command=self.tree.yview)
-        horizontal = ttk.Scrollbar(table, orient="horizontal", command=self.tree.xview)
+        bar = AutoScrollbar(table, command=self.tree.yview)
+        horizontal = AutoScrollbar(table, orient="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=bar.set, xscrollcommand=horizontal.set)
-        bar.pack(side="right", fill="y")
-        horizontal.pack(side="bottom", fill="x")
-        self.tree.pack(fill="both", expand=True)
-        self.note = editor.label(area, "")
+        table.columnconfigure(0, weight=1)
+        table.rowconfigure(0, weight=1)
+        bar.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.tree.grid(row=0, column=0, sticky="nsew")
+        self.note = editor.label(area, "", bg=colors.panel)
         self.note.pack(anchor="w", pady=5)
-        form = editor.appearance.make(tk.Frame, area, bg=editor.colors.bg)
-        form.pack(fill="x")
-        editor.label(form, "Preset").grid(row=0, column=0, sticky="w")
-        self.preset = ttk.Combobox(form, width=24, style="Switcher.TCombobox")
-        self.preset.grid(row=0, column=1, sticky="ew", padx=8, columnspan=2)
-        editor.label(form, "Subtitles").grid(row=1, column=0, sticky="w")
-        self.position = ttk.Combobox(form, values=list(POSITIONS.values()), width=9, style="Switcher.TCombobox")
-        self.position.grid(row=1, column=1, padx=8, sticky="w")
-        self.size = editor.appearance.make(tk.Scale, form, from_=50, to=250, resolution=5, orient="horizontal", label="Size (%)",
-                             bg=editor.colors.bg, fg=editor.colors.text, highlightthickness=0)
-        self.size.grid(row=1, column=2, sticky="w")
+        self.title = editor.label(form, "No show selected", size=15, bold=True, bg=colors.panel)
+        self.title.configure(width=1, justify="left", wraplength=240)
+        self.title.pack(fill="x")
+        self.title.bind("<Configure>", lambda e: self.title.configure(wraplength=max(100, e.width - 6)))
         self.buttons = []
-        for row, section in enumerate(("preset", "subtitles")):
-            for column, clear in enumerate((False, True), 3):
-                button = ttk.Button(form, text=("Clear " if clear else "Save ") + section,
-                                    command=lambda section=section, clear=clear: self.save(section, clear))
-                button.grid(row=row, column=column, padx=3)
-                self.buttons.append(button)
+        editor.label(form, "Preset", size=12, bold=True, bg=colors.panel).pack(anchor="w", pady=(20, 8))
+        self.preset = ttk.Combobox(form, width=20, style="Switcher.TCombobox")
+        self.preset.pack(fill="x")
+        self.build_actions(form, "preset")
+        editor.appearance.make(tk.Frame, form, bg=colors.detail, height=1).pack(fill="x", pady=20)
+        editor.label(form, "Subtitles", size=12, bold=True, bg=colors.panel).pack(anchor="w", pady=(0, 8))
+        self.position = ttk.Combobox(form, values=list(POSITIONS.values()), width=9, style="Switcher.TCombobox")
+        self.position.pack(fill="x")
+        self.size = dialogue_scale(editor, form)
+        self.build_actions(form, "subtitles")
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.load_selection())
         self.search.trace_add("write", lambda *_: self.refresh())
+
+    def build_actions(self, form, section):
+        actions = self.editor.appearance.make(tk.Frame, form, bg=self.editor.colors.panel)
+        actions.pack(fill="x", pady=(14, 0))
+        clear = ttk.Button(actions, text="Clear " + section, command=lambda: self.save(section, True))
+        clear.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        save = ttk.Button(actions, text="Save " + section, style="Accent.TButton",
+                          command=lambda: self.save(section, False))
+        save.pack(side="left", fill="x", expand=True)
+        self.buttons.extend((save, clear))
 
     def update_row_colors(self):
         colors = self.editor.colors
@@ -159,12 +171,13 @@ class ShowLibrary:
             self.tree.selection_set(target)
             self.tree.see(target)
         note = "" if rows else ("No matching shows." if keys else "Play an episode in Plezy to add its show.")
-        self.editor.appearance.configure_status(self.note, note, "information")
+        self.editor.appearance.configure_status(self.note, note, "information", panel=True)
         self.load_selection()
 
     def load_selection(self):
         selection = self.tree.selection()
         key = selection[0] if selection else None
+        self.title.configure(text=self.tree.set(key, "show") if key else "No show selected")
         presets = self.editor.document["presets"]
         row = self.store.show_row(key, presets)
         subs = self.store.subtitles.get(key)

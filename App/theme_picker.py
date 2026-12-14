@@ -8,7 +8,7 @@ from desktop import WINDOWS, bind_close, work_area
 
 
 def preview(parent, width, colors, swatches):
-    """Draw a miniature module page and the unmodified swatches on one button."""
+    """Preview the navigation, preset library, editor, inspector and palette."""
     height = min(126, max(82, width // 2))
     image = tk.PhotoImage(master=parent, width=width, height=height)
 
@@ -16,20 +16,28 @@ def preview(parent, width, colors, swatches):
         image.put(color, to=(round(width * left), round(height * top),
                              round(width * right), round(height * bottom)))
 
-    block(0, 0, 1, .80, colors.bg)
-    block(0, 0, .23, .80, colors.sidebar)
-    block(.025, .08, .205, .23, colors.select)
-    block(.05, .14, .16, .17, colors.selected)
-    for y in (.31, .45, .59):
-        block(.05, y, .17, y + .03, colors.sidebar_text)
-    block(.28, .09, .57, .14, colors.text)
-    block(.88, .08, .95, .15, colors.detail)
-    for y, surface in ((.22, colors.panel), (.50, colors.alternate_row)):
-        block(.28, y, .95, y + .23, surface)
-        block(.31, y + .06, .54, y + .10, colors.panel_text)
-        block(.31, y + .14, .64, y + .16, colors.panel_muted)
-        block(.73, y + .05, .92, y + .18, colors.button)
-        block(.77, y + .10, .88, y + .13, colors.button_text)
+    block(0, 0, 1, .80, colors.strong)
+    block(.008, .015, .992, .125, colors.sidebar)
+    for x in (.035, .17, .305, .44, .575):
+        block(x, .055, x + .095, .08, colors.sidebar_text)
+    block(.155, .095, .28, .125, colors.sidebar_focus)
+    block(.008, .14, .992, .785, colors.panel)
+    for x in (.235, .745):
+        block(x, .14, x + .008, .785, colors.detail)
+    for y in (.22, .33, .55):
+        block(.05, y, .18, y + .025, colors.caption)
+    block(.02, .395, .22, .5, colors.select)
+    block(.05, .435, .18, .46, colors.selected)
+    block(.26, .18, .73, .64, colors.input)
+    for y, length in ((.23, .22), (.31, .33), (.39, .28), (.47, .18)):
+        block(.29, y, .29 + length, y + .025, colors.input_text)
+    block(.49, .675, .59, .76, colors.secondary_button)
+    block(.61, .675, .73, .76, colors.button)
+    for y in (.19, .34, .64):
+        block(.78, y, .965, y + .10, colors.input_border)
+        block(.79, y + .02, .955, y + .08, colors.input)
+    block(.78, .50, .82, .58, colors.button)
+    block(.845, .53, .955, .55, colors.caption)
     # Outline the strip so a swatch matching the selected button stays visible.
     top = round(height * .84)
     image.put(colors.text, to=(0, top, width, height))
@@ -57,12 +65,13 @@ class ThemePicker:
 
         heading = app.make(tk.Frame, window, bg=editor.colors.bg)
         heading.pack(fill="x", padx=18, pady=(12, 0))
-        ttk.Button(heading, text="Done", command=self.close).pack(side="right")
+        ttk.Button(heading, text="Done", command=self.close, style="Accent.TButton").pack(side="right")
         editor.label(heading, "Themes", size=20, bold=True).pack(anchor="w")
         self.note = editor.label(window, "", color=editor.colors.muted)
         self.note.configure(justify="left", wraplength=460)
         self.note.pack(anchor="w", padx=18, pady=(0, 6))
         heading.bind("<Configure>", lambda e: self.note.configure(wraplength=max(100, e.width - 6)))
+        app.make(tk.Frame, window, height=1, bg=editor.colors.detail).pack(fill="x", pady=(0, 5))
 
         self.canvas = canvas = app.make(tk.Canvas, window, bg=editor.colors.bg, highlightthickness=0)
         bar = ttk.Scrollbar(window, command=canvas.yview)
@@ -171,6 +180,10 @@ class ThemePicker:
         else:
             note = f"Choose a theme to apply it now. System Default follows {desktop_style.SYSTEM_NAME}."
         self.note.configure(text=note)
+        colors = self.app.colors
+        ttk.Style(self.window).configure("Current.Theme.TButton", foreground=colors.panel_accent,
+                                         background=colors.panel, bordercolor=colors.selected_border,
+                                         lightcolor=colors.selected_border, darkcolor=colors.selected_border)
         font = self.app.typeface()
         self.card_width = max(232, max(font.measure("✓  " + name) for name in self.names.values()) + 54)
         line = font.metrics("linespace")
@@ -180,5 +193,5 @@ class ThemePicker:
         for key, card in self.cards.items():
             selected = key == self.app.theme_id
             card.configure(text=("✓  " if selected else "") + self.names[key],
-                           style="Selected.Accent.TButton" if selected else "TButton")
+                           style="Current.Theme.TButton" if selected else "TButton")
         self.layout(self.canvas.winfo_width())

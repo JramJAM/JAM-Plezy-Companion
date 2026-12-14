@@ -19,7 +19,7 @@ NAME = "JAM Plezy Companion"
 LAUNCHER = NAME + ".cmd"
 COMMON = (
     "desktop.py", "modern-color-schemes.json",
-    "appearance.py", "editor.py", "live.py", "presets.py", "screenshots.py",
+    "appearance.py", "config_view.py", "workbench.py", "subtitles.py", "editor.py", "live.py", "presets.py", "screenshots.py",
     "settings_validation.py", "show_library.py", "shows.py", "switcher.py",
     "theme_dialogs.py", "theme_library.py", "theme_picker.py", "viewport.py",
 )

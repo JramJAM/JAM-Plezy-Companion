@@ -127,3 +127,15 @@ class Viewport:
             self.canvas.xview_scroll(steps, "units")
         else:
             self.canvas.yview_scroll(steps, "units")
+
+
+class AutoScrollbar(ttk.Scrollbar):
+    """Grid a scrollbar only when there is content outside the view."""
+
+    def set(self, first, last):
+        if float(first) <= 0 and float(last) >= 1:
+            if self.winfo_manager():
+                self.grid_remove()
+        elif not self.winfo_manager():
+            self.grid()
+        super().set(first, last)

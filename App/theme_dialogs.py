@@ -7,9 +7,11 @@ from viewport import Viewport
 from desktop import active_dialog, bind_close, work_area
 
 
-def _prompt(kind, title, message, parent):
+def _prompt(kind, title, message, parent, editing=None):
     app = getattr(parent._root(), "appearance", None)
     if not app or (sys.platform == "win32" and not app.theme):
+        if editing:
+            message += f"\n\nEditing {editing}"
         return getattr(messagebox, kind)(title, message, parent=parent)
 
     owner = parent.winfo_toplevel()
@@ -43,13 +45,21 @@ def _prompt(kind, title, message, parent):
     icon.pack(side="left", anchor="n", padx=(0, 12))
     left, _, right, _ = work_area(owner)
     wrap = min(app.typeface().measure("0") * 54, (right - left) * 2 // 3)
-    app.make(tk.Label, body, text=message, wraplength=wrap, justify="left",
-             font=app.typeface(), bg=colors.elevated, fg=colors.caption).pack(side="left")
+    copy = app.make(tk.Frame, body, bg=colors.elevated)
+    copy.pack(side="left")
+    app.make(tk.Label, copy, text=message, wraplength=wrap, justify="left",
+             font=app.typeface(11, bold=True) if editing else app.typeface(),
+             bg=colors.elevated, fg=colors.caption).pack(anchor="w")
+    if editing:
+        app.make(tk.Label, copy, text=f"Editing {editing}", wraplength=wrap, justify="left",
+                 font=app.typeface(), bg=colors.elevated, fg=colors.panel_muted).pack(anchor="w", pady=(6, 0))
 
     actions = app.make(tk.Frame, view.body, bg=colors.elevated)
     actions.pack(anchor="e", padx=16, pady=(0, 16))
     options = [("Yes", True), ("No", False)] if kind.startswith("ask") else [("OK", "ok")]
     if kind == "askyesnocancel":
+        if editing:
+            options = [("Save", True), ("Discard", False)]
         options.append(("Cancel", None))
     result = options[-1][1]  # Closing a confirmation never accepts it.
 
@@ -67,6 +77,10 @@ def _prompt(kind, title, message, parent):
         if index == 0:
             button.configure(style="Accent.TButton")
             primary = button
+    if editing:
+        # Keep existing accelerators alongside the explicit button labels.
+        window.bind("<Alt-y>", lambda _: finish(True))
+        window.bind("<Alt-n>", lambda _: finish(False))
     window.bind("<Escape>", lambda _: finish(options[-1][1]))
     bind_close(window, window.destroy)
 
@@ -121,5 +135,5 @@ def askyesno(title, message, *, parent):
     return _prompt("askyesno", title, message, parent)
 
 
-def askyesnocancel(title, message, *, parent):
-    return _prompt("askyesnocancel", title, message, parent)
+def askyesnocancel(title, message, *, parent, editing=None):
+    return _prompt("askyesnocancel", title, message, parent, editing)

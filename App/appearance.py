@@ -189,7 +189,7 @@ class Appearance:
         style.map(".", foreground=[("disabled", colors.panel_disabled)],
                   background=[("disabled", colors.panel), ("active", colors.panel)],
                   selectbackground=[("!focus", colors.select)], selectforeground=[("!focus", colors.selected)])
-        style.configure("TEntry", bordercolor=colors.input_border, foreground=colors.input_text,
+        style.configure("TEntry", padding=5, bordercolor=colors.input_border, foreground=colors.input_text,
                         fieldbackground=colors.input, insertcolor=colors.input_text)
         style.map("TEntry", lightcolor=[("focus", colors.focus)], bordercolor=[("focus", colors.focus)],
                   foreground=[("disabled", colors.input_disabled)], fieldbackground=[("disabled", colors.input)],
@@ -203,8 +203,8 @@ class Appearance:
                   lightcolor=[("pressed", colors.pressed_text)], darkcolor=[("pressed", colors.pressed_text)],
                   bordercolor=[("disabled", colors.border), ("focus", colors.focus)],
                   focuscolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
-        style.configure("Mode.TButton", font=(desktop_style.SYMBOL_FAMILY, self.source.font_size(16, res.scale)),
-                        padding=(6, 2), anchor="center")
+        style.configure("Mode.Flat.TButton", font=(desktop_style.SYMBOL_FAMILY, self.source.font_size(16, res.scale)),
+                        padding=(8, 0), anchor="center")
         style.configure("Accent.TButton", background=colors.button, foreground=colors.button_text,
                         focuscolor=colors.button_text, lightcolor=colors.button, darkcolor=colors.button,
                         bordercolor=colors.strong)
@@ -215,23 +215,20 @@ class Appearance:
                   lightcolor=[("disabled", colors.panel), ("pressed", colors.pressed_text)],
                   darkcolor=[("disabled", colors.panel), ("pressed", colors.pressed_text)],
                   font=[("!disabled", "active", self.typeface(underline=True))] if self.theme else [])
-        # The navigation surface can match the primary action exactly.
-        style.map("Navigation.Accent.TButton",
-                  bordercolor=[("!disabled", colors.sidebar_focus)] if self.theme else [])
         style.configure("Selected.Accent.TButton", bordercolor=colors.selected_border)
         style.configure("App.TCheckbutton", background=colors.bg, foreground=colors.text, font=self.typeface())
         style.map("App.TCheckbutton", background=[("active", colors.bg)])
         line = self.typeface().metrics("linespace")
         style.configure("TCombobox", foreground=colors.input_text, fieldbackground=colors.input, background=colors.panel,
                         bordercolor=colors.input_border, arrowcolor=colors.panel_muted, lightcolor=colors.border,
-                        darkcolor=colors.border, padding=3, arrowsize=max(14, round(line * .75)))
+                        darkcolor=colors.border, padding=5, arrowsize=max(14, round(line * .75)))
         style.map("TCombobox", foreground=[("disabled", colors.input_disabled), ("readonly", colors.input_text)],
                   fieldbackground=[("disabled", colors.input), ("readonly", colors.input)],
                   lightcolor=[("focus", colors.focus)],
                   selectbackground=[("readonly", colors.input)], selectforeground=[("readonly", colors.input_text)])
         style.configure("ComboboxPopdownFrame", background=colors.input, bordercolor=colors.input_border,
                         lightcolor=colors.input, darkcolor=colors.input)
-        style.configure("Treeview", rowheight=line + 6)
+        style.configure("Treeview", rowheight=line + 15)
         style.configure("TCheckbutton", indicatorbackground=colors.input, indicatorforeground=colors.input_text,
                         indicatorsize=max(14, round(line * .75)),
                         upperbordercolor=colors.input_border, lowerbordercolor=colors.input_border)
@@ -251,13 +248,8 @@ class Appearance:
             style.map(scrollbar, background=[("pressed", colors.scroll_pressed), ("active", colors.scroll_hover)],
                       arrowcolor=[("pressed", colors.input), ("active", colors.input)])
 
-        style.configure("Sidebar.TCheckbutton", background=colors.sidebar, foreground=colors.sidebar_text,
-                        focuscolor=colors.sidebar_focus, font=self.typeface(),
-                        upperbordercolor=colors.sidebar_focus, lowerbordercolor=colors.sidebar_focus)
-        style.map("Sidebar.TCheckbutton", background=[("active", colors.sidebar)],
-                  foreground=[("disabled", colors.sidebar_disabled)])
-        style.configure("Deband.TCheckbutton", background=colors.panel, foreground=colors.caption, font=self.typeface())
-        style.map("Deband.TCheckbutton", background=[("active", colors.panel)])
+        style.configure("Panel.TCheckbutton", background=colors.panel, foreground=colors.caption, font=self.typeface())
+        style.map("Panel.TCheckbutton", background=[("active", colors.panel)])
         style.configure("Treeview", background=colors.row, fieldbackground=colors.row, foreground=colors.text,
                         bordercolor=colors.input_border)
         style.map("Treeview", background=[("selected", colors.select)], foreground=[("selected", colors.selected)],

@@ -10,6 +10,9 @@ import time
 import tkinter as tk
 from tkinter import ttk
 
+import workbench
+from config_view import build_config_view
+from subtitles import build_subtitles
 from appearance import Appearance, AppearanceNotifications
 import theme_dialogs as messagebox
 from theme_library import SYSTEM
@@ -18,7 +21,7 @@ from show_library import ShowLibrary, subtitle_description
 from screenshots import Screenshots
 from live import LivePlayer
 from switcher import FloatingSwitcher
-from viewport import Viewport
+from viewport import AutoScrollbar, Viewport
 from presets import (
     FAVORITE_COUNT, Store,
     new_preset, option_lines, preset_reference, preset_row, text_key, update_options,
@@ -77,6 +80,7 @@ class Editor:
         self.unavailable_shortcuts = set()
         self.tick_job = None
         self.shortcut_job = None
+        self.selecting = False
         self.row = None
         self.original_name = ""
         self.original_text = ""
@@ -106,10 +110,11 @@ class Editor:
         changed = self.appearance.refresh()
         if changed:
             self.appearance.configure_styles()
+            workbench.configure_styles(self.appearance)
             self.appearance.refresh_windows(self.root)
             self.update_mode_button()
             self.fit_controls()
-            self.style_preset_rows(self.active_index())
+            self.style_preset_rows()
             self.show_library.update_row_colors()
             if self.switcher:
                 self.switcher.apply_opacity()
@@ -143,7 +148,7 @@ class Editor:
         self.mode_button.configure(text="☾" if resources.dark else "☀")
         locked = resources.high_contrast or self.appearance.theme_id is not None
         self.mode_button.state(["disabled" if locked else "!disabled"])
-        self.mode_hint.configure(text="")
+        self.mode_hint.place_forget()
 
     def describe_mode(self, event):
         if event.type in (tk.EventType.Leave, tk.EventType.FocusOut):
@@ -155,7 +160,11 @@ class Editor:
         else:
             mode = "light" if self.appearance.resources.dark else "dark"
             text = f"Switch to {mode} mode for this session"
-        self.mode_hint.configure(text=text)
+        if text:
+            self.mode_hint.configure(text=text)
+            self.mode_hint.place(in_=self.active_label, relwidth=1, relheight=1)
+        else:
+            self.mode_hint.place_forget()
 
     def toggle_mode(self):
         if self.appearance.theme_id or self.appearance.resources.high_contrast:
@@ -169,172 +178,151 @@ class Editor:
         restore_window(root, self.store.local.get("window"), self.appearance.resources.scale)
         self.appearance.configure(root, bg=self.colors.bg)
         self.appearance.configure_styles()
+        workbench.configure_styles(self.appearance)
         self.viewport = Viewport(root, self.appearance)
-        sidebar = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.sidebar)
-        sidebar.pack(side="left", fill="y")
         content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
-        content.pack(side="left", fill="both", expand=True)
-        menu = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        module = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        subtitle_page = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        screenshot_page = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        library_page = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        self.show_library = ShowLibrary(library_page, self)
-        self.screenshots = Screenshots(screenshot_page, self)
-        self.pages = {"Select Module": menu, "Conf Edit": module, "Subtitles": subtitle_page, "TailShots": screenshot_page,
-                      "Per-Show Settings": library_page}
-        self.build_subtitles(subtitle_page)
-        self.navigation = {}
-        for name in ("Select Module", "Conf Edit", "Subtitles", "TailShots"):
-            button = ttk.Button(sidebar, text=name, command=lambda name=name: self.open_page(name))
-            button.pack(fill="x", padx=10, pady=3)
-            self.navigation[name] = button
-        self.build_footer(content)
-        toolbar = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        toolbar.pack(side="top", fill="x", padx=12, pady=(9, 0))
-        self.mode_button = ttk.Button(toolbar, name="switch_mode", style="Mode.TButton", width=2,
-                                      command=self.toggle_mode)
-        self.mode_button.bind("<Button-3>", lambda _: self.select_theme(None))
-        self.mode_button.pack(side="right")
-        self.theme_button = ttk.Button(toolbar, text="Themes", command=self.open_themes)
-        self.theme_button.pack(side="right", padx=(0, 6))
-        self.mode_hint = self.label(toolbar, "", color=self.colors.muted, size=9)
-        self.mode_hint.pack(side="right", padx=8)
-        for event in ("<Enter>", "<FocusIn>", "<Leave>", "<FocusOut>"):
-            self.mode_button.bind(event, self.describe_mode)
-        self.update_mode_button()
-        launch_panel = self.appearance.make(tk.Frame, sidebar, bg=self.colors.sidebar)
-        launch_panel.pack(side="bottom", fill="x", padx=10, pady=12)
-        ttk.Button(launch_panel, text="Floating switcher", command=self.open_switcher).pack(fill="x", pady=(0, 4))
-        self.launch_button = ttk.Button(launch_panel, text="Launch Plezy", command=self.open_plezy)
-        self.launch_button.pack(fill="x", pady=(0, 6))
-        self.launch_vars = {}
-        for option, label in LAUNCH_OPTIONS.items():
-            if not WINDOWS:
-                label = label.replace(APP_NAME, "this app")
-            value = self.launch_vars[option] = tk.BooleanVar(root, value=self.store.launch_options.get(option, False))
-            ttk.Checkbutton(launch_panel, text=label.replace(" when ", "\nwhen "), variable=value, style="Sidebar.TCheckbutton",
-                            command=lambda option=option: self.save_launch_option(option)).pack(anchor="w", pady=1)
-
-        self.label(menu, "Select Module", size=24, bold=True).pack(anchor="w", padx=25, pady=(19, 17))
-        modules = (("Conf Edit", "Edit MPV presets and switch them during playback."),
-                   ("Subtitles", "Set dialogue position and size for each show."),
-                   ("TailShots", "Send new Plezy screenshots to a Tailscale device."))
-        for index, (name, description) in enumerate(modules):
-            background = self.colors.row_background(index)
-            border = self.colors.alternate_border if index % 2 else self.colors.border
-            card = self.appearance.make(tk.Frame, menu, bg=background, highlightbackground=border, highlightthickness=1)
-            card.pack(fill="x", padx=25, pady=(0, 8))
-            ttk.Button(card, text=f"Open {name}", command=lambda name=name: self.open_page(name)).pack(
-                side="right", padx=16, pady=16)
-            self.label(card, name, bg=background, size=14, bold=True).pack(anchor="w", padx=16, pady=(14, 2))
-            self.label(card, description, bg=background, color=self.colors.muted).pack(anchor="w", padx=16, pady=(0, 14))
+        self.pages = {name: self.appearance.make(tk.Frame, content, bg=self.colors.bg)
+                      for name in ("Select Module", "Conf Edit", "Subtitles", "TailShots", "Per-Show Settings")}
+        workbench.build_toolbar(self, LAUNCH_OPTIONS)
+        self.build_footer(self.viewport.body)
+        content.pack(fill="both", expand=True)
+        workbench.build_home(self, self.pages["Select Module"])
+        self.build_configuration(self.pages["Conf Edit"])
+        build_subtitles(self, self.pages["Subtitles"])
+        self.screenshots = Screenshots(self.pages["TailShots"], self)
+        self.show_library = ShowLibrary(self.pages["Per-Show Settings"], self)
         self.open_page("Select Module")
-
-        header = self.appearance.make(tk.Frame, module, bg=self.colors.bg)
-        header.pack(fill="x", padx=25, pady=(19, 17))
-        self.label(header, "Conf Edit", size=24, bold=True).pack(anchor="w")
-        self.preset_override = tk.BooleanVar(root, value=self.store.preset_override)
-        options = self.appearance.make(tk.Frame, header, bg=self.colors.bg)
-        options.pack(fill="x")
-        self.preset_override_checkbox(options).pack(side="left")
-        self.label(options, "Default Preset", color=self.colors.muted).pack(side="left", padx=(18, 5))
-        self.default_picker = ttk.Combobox(options, state="readonly", style="Switcher.TCombobox", width=25)
-        self.default_picker.pack(side="left")
-        self.default_picker.bind("<<ComboboxSelected>>", self.change_default_preset)
-        self.active_label = self.label(header, "", color=self.colors.accent, size=11)
-        self.active_label.configure(wraplength=690, justify="left")
-        self.active_label.pack(fill="x", pady=(3, 0))
-
-        body = self.appearance.make(tk.Frame, module, bg=self.colors.bg)
-        body.pack(fill="both", expand=True, padx=25)
-        self.conf_body = body
-        body.columnconfigure(0, minsize=254)
-        body.columnconfigure(1, weight=1)
-        body.rowconfigure(0, weight=1)
-        library = self.appearance.make(tk.Frame, body, bg=self.colors.panel, highlightbackground=self.colors.border, highlightthickness=1)
-        library.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        library.pack_propagate(False)
-        self.label(library, "Presets", bg=self.colors.panel, size=12, bold=True).pack(anchor="w", padx=15, pady=(14, 9))
-        list_frame = self.appearance.make(tk.Frame, library, bg=self.colors.panel)
-        self.listbox = self.appearance.make(tk.Listbox, list_frame, bg=self.colors.panel, fg=self.colors.text, font=self.appearance.typeface(11), activestyle="none",
-                                  selectbackground=self.colors.select, selectforeground=self.colors.selected, relief="flat",
-                                  exportselection=False)
-        list_scroll = ttk.Scrollbar(list_frame, command=self.listbox.yview)
-        self.listbox.configure(yscrollcommand=list_scroll.set)
-        list_scroll.pack(side="right", fill="y")
-        self.listbox.pack(fill="both", expand=True)
-        self.listbox.bind("<<ListboxSelect>>", self.on_select)
-        list_xscroll = ttk.Scrollbar(list_frame, orient="horizontal", command=self.listbox.xview)
-        self.listbox.configure(xscrollcommand=list_xscroll.set)
-        list_xscroll.pack(side="bottom", fill="x", before=self.listbox)
-        self.listbox.bind("<Double-Button-1>", self.double_click)
-        self.listbox.bind("<Return>", self.use_selected)
-        list_actions = self.appearance.make(tk.Frame, library, bg=self.colors.panel)
-        ttk.Button(list_actions, text="New preset", command=self.add).pack(side="left")
-        ttk.Button(list_actions, text="Duplicate", command=self.duplicate).pack(side="left", padx=(6, 0))
-        self.favorite_button = ttk.Button(library, text="Add favorite", command=self.toggle_favorite)
-        self.favorite_button.pack(side="bottom", fill="x", padx=10, pady=(0, 12))
-        list_actions.pack(side="bottom", fill="x", padx=10, pady=12)
-        self.label(library, "Double-click a preset to switch", bg=self.colors.panel, color=self.colors.muted, size=9).pack(
-            side="bottom", anchor="w", padx=15, pady=(7, 0))
-        list_frame.pack(fill="both", expand=True, padx=10)
-
-        right = self.appearance.make(tk.Frame, body, bg=self.colors.bg)
-        right.grid(row=0, column=1, sticky="nsew")
-        names = self.appearance.make(tk.Frame, right, bg=self.colors.bg)
-        names.pack(fill="x", pady=(1, 12))
-        self.label(names, "Preset name", color=self.colors.muted).pack(anchor="w", pady=(0, 5))
-        self.name = tk.StringVar()
-        self.name_entry = self.appearance.make(tk.Entry, names, textvariable=self.name, bg=self.colors.input, fg=self.colors.input_text, insertbackground=self.colors.input_text,
-                                   font=self.appearance.typeface(13), relief="flat",
-                                   highlightthickness=1, highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
-        self.name_entry.pack(fill="x", ipady=7)
-
-        self.build_deband(right)
-
-        config_header = self.appearance.make(tk.Frame, right, bg=self.colors.bg)
-        config_header.pack(fill="x", pady=(0, 5))
-        self.label(config_header, "mpv.conf", color=self.colors.muted, bold=True).pack(side="left")
-        self.label(config_header, "Use option=value and # for comments.", color=self.colors.muted).pack(side="left", padx=10)
-        edit_frame = self.appearance.make(tk.Frame, right, bg=self.colors.input, highlightbackground=self.colors.input_border, highlightthickness=1)
-        edit_frame.pack(fill="both", expand=True)
-        self.config = self.appearance.make(tk.Text, edit_frame, bg=self.colors.input, fg=self.colors.input_text, font=self.appearance.typeface(12, fixed=True), selectbackground=self.colors.select,
-                              selectforeground=self.colors.selected, insertbackground=self.colors.input_text, relief="flat", undo=True,
-                              wrap="none", width=1, height=4, padx=12, pady=10)
-        yscroll = ttk.Scrollbar(edit_frame, command=self.config.yview)
-        xscroll = ttk.Scrollbar(edit_frame, orient="horizontal", command=self.config.xview)
-        self.config.configure(yscrollcommand=yscroll.set, xscrollcommand=xscroll.set)
-        yscroll.pack(side="right", fill="y")
-        xscroll.pack(side="bottom", fill="x")
-        self.config.pack(side="left", fill="both", expand=True)
-        self.config.bind("<<Modified>>", self.on_config_modified)
-        edit_actions = self.appearance.make(tk.Frame, right, bg=self.colors.bg)
-        edit_actions.pack(fill="x", pady=(9, 0))
-        self.delete_button = ttk.Button(edit_actions, text="Delete", command=self.delete)
-        self.delete_button.pack(side="left")
-        self.apply_button = ttk.Button(edit_actions, text="Use preset", style="Accent.TButton",
-                                       command=lambda: self.save(activate=True))
-        self.apply_button.pack(side="right")
-        self.save_button = ttk.Button(edit_actions, text="Save preset", command=self.save)
-        self.save_button.pack(side="right", padx=(0, 8))
-
         root.bind("<Control-s>", lambda _: self.page == "Conf Edit" and self.save())
         root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
         self.config.bind("<Control-Return>", self.apply_shortcut)
         self.fit_controls()
         bind_close(root, self.close)
 
+    def open_startup(self, event=None):
+        button, menu = self.startup_button, self.startup_menu
+        button.update_idletasks()
+        x = button.winfo_rootx() + button.winfo_width() - menu.winfo_reqwidth()
+        y = button.winfo_rooty() + button.winfo_height()
+        menu.tk_popup(x, y, 0 if event else None)
+        return "break"
+
+    def build_configuration(self, page):
+        app, c = self.appearance, self.colors
+        page.columnconfigure(2, weight=1)
+        page.rowconfigure(0, weight=1)
+        library = app.make(tk.Frame, page, bg=c.panel, padx=12, pady=14)
+        library.grid(row=0, column=0, sticky="nsew")
+        self.library_border = app.make(tk.Frame, page, width=1, bg=c.detail)
+        self.library_border.grid(row=0, column=1, sticky="ns")
+        center = self.edit_pane = app.make(tk.Frame, page, bg=c.panel, padx=14, pady=14)
+        center.grid(row=0, column=2, sticky="nsew")
+        self.inspector = app.make(tk.Frame, page, bg=c.panel, padx=16, pady=14)
+        self.divider = app.make(tk.Frame, page, bg=c.detail, width=1, height=1)
+        self.build_library(library)
+        heading = self.label(center, "mpv.conf", bg=c.panel, size=14, bold=True)
+        heading.pack(anchor="w", pady=(0, 10))
+        workbench.icon(heading, app, "file")
+        edit_frame = app.make(tk.Frame, center, bg=c.input, highlightbackground=c.detail, highlightthickness=1)
+        edit_frame.pack(fill="both", expand=True)
+        self.config = build_config_view(self, edit_frame)
+        self.config.bind("<<Modified>>", self.on_config_modified, add="+")
+        actions = app.make(tk.Frame, center, bg=c.panel)
+        actions.pack(fill="x", pady=(10, 0))
+        self.apply_button = ttk.Button(actions, text="Use preset", style="Accent.TButton",
+                                       command=lambda: self.save(activate=True))
+        self.apply_button.pack(side="right")
+        self.save_button = ttk.Button(actions, text="Save preset", command=self.save)
+        self.save_button.pack(side="right", padx=(6, 8))
+        hint = self.label(actions, "Use option=value and # for comments.", bg=c.panel, color=c.muted, size=9)
+        hint.configure(wraplength=160, justify="left")
+        hint.pack(side="left", fill="x", expand=True)
+        hint.bind("<Configure>", lambda event: hint.configure(wraplength=max(150, event.width - 6)))
+        self.build_inspector(self.inspector)
+        self.stacked = None
+        self.viewport.shell.bind("<Configure>", self.arrange_panes, add="+")
+
+    def arrange_panes(self, event=None):
+        # Reflow the property inspector under the library on narrower displays.
+        font = self.appearance.typeface()
+        width = self.viewport.shell.winfo_width()
+        stacked = width < font.measure("0") * 95 + 160
+        if self.stacked == stacked:
+            return
+        self.stacked = stacked
+        self.edit_pane.grid_configure(rowspan=3 if stacked else 1)
+        self.library_border.grid_configure(rowspan=3 if stacked else 1)
+        if stacked:
+            self.divider.grid(row=1, column=0, sticky="ew")
+            self.inspector.grid(row=2, column=0, sticky="nsew")
+        else:
+            self.divider.grid(row=0, column=3, sticky="ns")
+            self.inspector.grid(row=0, column=4, sticky="nsew")
+
+    def build_library(self, parent):
+        app, c = self.appearance, self.colors
+        head = app.make(tk.Frame, parent, bg=c.panel)
+        head.pack(fill="x", pady=(0, 10))
+        self.label(head, "Presets", bg=c.panel, size=14, bold=True).pack(side="left", padx=(0, 10))
+        ttk.Button(head, text="+ New preset", command=self.add).pack(side="right")
+        view = app.make(tk.Frame, parent, bg=c.panel, width=248, height=126)
+        view.grid_propagate(False)
+        view.pack(fill="both", expand=True)
+        view.columnconfigure(0, weight=1)
+        view.rowconfigure(0, weight=1)
+        tree = self.preset_tree = ttk.Treeview(view, columns=("name", "star"), show="", height=3,
+                                              style="Presets.Treeview", selectmode="browse")
+        tree.column("name", width=178, minwidth=100)
+        tree.column("star", width=32, anchor="center", stretch=False)
+        tree.grid(row=0, column=0, sticky="nsew")
+        vertical = AutoScrollbar(view, command=tree.yview)
+        horizontal = AutoScrollbar(view, orient="horizontal", command=tree.xview)
+        vertical.grid(row=0, column=1, sticky="ns")
+        horizontal.grid(row=1, column=0, sticky="ew")
+        tree.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
+        tree.bind("<<TreeviewSelect>>", self.on_select)
+        tree.bind("<Double-Button-1>", self.double_click)
+        tree.bind("<Return>", self.use_selected)
+        self.label(parent, "Double-click a preset to switch", bg=c.panel, color=c.muted, size=9).pack(
+            anchor="w", pady=(8, 12))
+        app.make(tk.Frame, parent, bg=c.detail, height=1).pack(fill="x", pady=(0, 6))
+        duplicate = ttk.Button(parent, text="Duplicate", style="Pane.TButton", command=self.duplicate)
+        duplicate.pack(fill="x")
+        self.favorite_button = ttk.Button(parent, text="Add favorite", style="Pane.TButton", command=self.toggle_favorite)
+        self.favorite_button.pack(fill="x")
+        self.delete_button = ttk.Button(parent, text="Delete", style="Pane.TButton", command=self.delete)
+        self.delete_button.pack(fill="x")
+        workbench.icon(duplicate, app, "copy")
+        workbench.icon(self.favorite_button, app, "star")
+        workbench.icon(self.delete_button, app, "delete")
+
+    def build_inspector(self, parent):
+        app, c = self.appearance, self.colors
+        self.label(parent, "Preset name", bg=c.panel, bold=True).pack(anchor="w", pady=(0, 5))
+        self.name = tk.StringVar()
+        self.name_entry = app.make(tk.Entry, parent, textvariable=self.name, width=24, bg=c.input, fg=c.input_text,
+                                   insertbackground=c.input_text, font=app.typeface(11), relief="flat",
+                                   highlightbackground=c.input_border)
+        self.name_entry.pack(fill="x", ipady=5)
+        self.label(parent, "Default Preset", bg=c.panel, bold=True).pack(anchor="w", pady=(16, 5))
+        self.default_picker = ttk.Combobox(parent, state="readonly", style="Switcher.TCombobox", width=19)
+        self.default_picker.pack(fill="x", ipady=3)
+        self.default_picker.bind("<<ComboboxSelected>>", self.change_default_preset)
+        self.preset_override = tk.BooleanVar(self.root, value=self.store.preset_override)
+        override = self.preset_override_checkbox(parent)
+        override.configure(style="Panel.TCheckbutton")
+        override.pack(anchor="w", pady=14)
+        app.make(tk.Frame, parent, bg=c.detail, height=1).pack(fill="x", pady=(4, 14))
+        self.build_deband(parent)
+
     def apply_shortcut(self, _event):
         self.save(activate=True)
         return "break"
 
     def fit_controls(self):
-        font = self.appearance.typeface(9)
-        width = max(254, font.measure("Double-click a preset to switch") + 40,
-                    self.appearance.typeface().measure("New presetDuplicate") + 108)
-        self.conf_body.columnconfigure(0, minsize=width)
-        self.conf_body.rowconfigure(0, minsize=font.metrics("linespace") * 8 + 166)
+        face = self.appearance.typeface(11)
+        self.preset_tree.master.configure(width=max(248, face.measure(" ●  Current configuration  ★") + 40),
+                                          height=3 * (face.metrics("linespace") + 16) + 12)
+        self.arrange_panes()
         self.update_icon()
 
     def update_icon(self):
@@ -350,27 +338,20 @@ class Editor:
         self.icon = icon
 
     def build_footer(self, content):
-        footer = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-        footer.pack(side="bottom", fill="x", padx=12, pady=6)
-        settings_button = ttk.Button(footer, text="Per-Show Settings",
-                                     command=lambda: self.open_page("Per-Show Settings"))
-        settings_button.pack(side="right")
-        self.navigation["Per-Show Settings"] = settings_button
-
-        self.playback_bar = self.appearance.make(tk.Frame, footer, bg=self.colors.panel,
-                                                 highlightbackground=self.colors.border, highlightthickness=1)
-        controls = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.panel)
+        self.playback_bar = self.appearance.make(tk.Frame, content, bg=self.colors.bg)
+        self.appearance.make(tk.Frame, self.playback_bar, height=1, bg=self.colors.detail).pack(fill="x")
+        controls = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.bg)
         controls.pack(side="right", padx=10, pady=9)
         self.reload_button = ttk.Button(controls, text="Reload", command=self.reload)
         self.reload_button.pack(side="left")
         self.live_button = ttk.Button(controls, command=self.toggle_live)
         self.live_button.pack(side="left", padx=6)
-        readout = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.panel)
+        readout = self.appearance.make(tk.Frame, self.playback_bar, bg=self.colors.bg)
         readout.pack(side="left", fill="both", expand=True, padx=13, pady=7)
-        self.connection = self.label(readout, "", bg=self.colors.panel, color=self.colors.accent, bold=True)
+        self.connection = self.label(readout, "", color=self.colors.accent, bold=True)
         self.connection.configure(justify="left")
-        self.connection.pack(fill="x")
-        self.status = self.label(readout, "", bg=self.colors.panel, color=self.colors.muted, size=9)
+        self.connection.pack(anchor="w")
+        self.status = self.label(readout, "", color=self.colors.muted, size=10)
         self.status.configure(justify="left", wraplength=490)
         self.status.pack(fill="x", pady=(2, 0))
 
@@ -380,32 +361,6 @@ class Editor:
             self.status.configure(wraplength=width)
 
         readout.bind("<Configure>", wrap_readout)
-
-    def build_subtitles(self, page):
-        area = self.appearance.make(tk.Frame, page, bg=self.colors.bg)
-        area.pack(anchor="nw", padx=25, pady=19)
-        self.label(area, "Subtitles", size=24, bold=True).pack(anchor="w")
-        self.global_override = tk.BooleanVar(page, value=self.store.global_subtitles.get("enabled", False))
-        self.global_override_checkbox(area).pack(anchor="w", pady=(8, 0))
-        self.subtitle_status = self.label(area, "", color=self.colors.accent)
-        self.subtitle_status.configure(wraplength=680, justify="left")
-        self.subtitle_status.pack(anchor="w", pady=(4, 18))
-        self.label(area, "Primary dialogue position", bold=True).pack(anchor="w")
-        self.subtitle_position = ttk.Combobox(area, values=("Bottom", "Middle", "Top"), width=15,
-                                              state="readonly", style="Switcher.TCombobox")
-        self.subtitle_position.pack(anchor="w", pady=(4, 16))
-        self.label(area, "Dialogue size (%)", bold=True).pack(anchor="w")
-        self.subtitle_size = self.appearance.make(tk.Scale, area, from_=50, to=250, resolution=5, orient="horizontal",
-                                      length=260, bg=self.colors.bg, fg=self.colors.text)
-        self.subtitle_size.pack(anchor="w")
-        actions = self.appearance.make(tk.Frame, area, bg=self.colors.bg)
-        actions.pack(anchor="w", pady=16)
-        self.subtitle_save = ttk.Button(actions, text="Apply to this show", style="Accent.TButton",
-                                        command=self.save_subtitles)
-        self.subtitle_save.pack(side="left")
-        self.subtitle_reset = ttk.Button(actions, text="Use player settings", command=lambda: self.save_subtitles(True))
-        self.subtitle_reset.pack(side="left", padx=8)
-        self.subtitle_context = None
 
     def refresh_subtitles(self):
         show = self.playing_show if self.pids and self.player.enabled(self.document["active"]) else None
@@ -437,6 +392,10 @@ class Editor:
             message = ("Play a recognized episode in Plezy." if self.player.enabled(self.store.disk["active"])
                        else "Enable live switching in Conf Edit to adjust subtitles during playback.")
         self.subtitle_status.configure(text=message)
+        self.subtitle_hint.configure(text=(
+            "Turn off Global Override to adjust subtitles for a recognized show." if global_mode else
+            "These settings apply to every episode of this show." if show else
+            "Turn on Global Override to adjust subtitles for all videos."))
 
     def subtitle_controls(self):
         positions = {"Middle": "center", "Bottom": "bottom", "Top": "top"}
@@ -524,32 +483,26 @@ class Editor:
             self.check_playback("subtitles", self.player.current_locator, save)
 
     def build_deband(self, parent):
-        panel = self.appearance.make(tk.Frame, parent, bg=self.colors.panel, highlightbackground=self.colors.border, highlightthickness=1)
-        panel.pack(fill="x", pady=(0, 12))
-        head = self.appearance.make(tk.Frame, panel, bg=self.colors.panel)
-        head.pack(fill="x", padx=9, pady=(5, 3))
+        c = self.colors
         self.deband_enabled = tk.BooleanVar()
-        ttk.Checkbutton(head, text="Deband", variable=self.deband_enabled,
-                        style="Deband.TCheckbutton", command=self.toggle_deband).pack(side="left")
-        self.deband_hint = self.label(head, DEBAND_HINT, bg=self.colors.panel, color=self.colors.muted, size=9)
-        self.deband_hint.pack(side="left", padx=(12, 0))
-
-        fields = self.appearance.make(tk.Frame, panel, bg=self.colors.panel)
-        fields.pack(fill="x", padx=9, pady=(0, 9))
+        ttk.Checkbutton(parent, text="Deband", variable=self.deband_enabled,
+                        style="Panel.TCheckbutton", command=self.toggle_deband).pack(anchor="w", pady=(0, 6))
         self.deband_values = {}
         self.deband_options = {}
-        for column, (key, (label, low, high)) in enumerate(DEBAND_FIELDS.items()):
-            fields.columnconfigure(column, weight=1, uniform="deband")
-            field = self.appearance.make(tk.Frame, fields, bg=self.colors.panel)
-            field.grid(row=0, column=column, sticky="ew", padx=(0, 7))
-            self.label(field, f"{label} ({low}–{high})", bg=self.colors.panel, color=self.colors.muted, size=9).pack(anchor="w")
+        for key, (label, low, high) in DEBAND_FIELDS.items():
+            field = self.appearance.make(tk.Frame, parent, bg=c.panel)
+            field.pack(fill="x", pady=5)
+            self.label(field, label, bg=c.panel).pack(side="left")
             value = self.deband_values[key] = tk.StringVar()
-            entry = self.appearance.make(tk.Entry, field, textvariable=value, width=8, bg=self.colors.input, fg=self.colors.input_text,
-                             insertbackground=self.colors.input_text, font=self.appearance.typeface(), relief="flat", highlightthickness=1,
-                             highlightbackground=self.colors.input_border, highlightcolor=self.colors.focus)
-            entry.pack(fill="x", ipady=3)
+            entry = self.appearance.make(tk.Entry, field, textvariable=value, width=8, bg=c.input, fg=c.input_text,
+                                         insertbackground=c.input_text, relief="flat", highlightbackground=c.input_border)
+            entry.pack(side="right", ipady=4)
+            self.label(field, f"{low}–{high}", bg=c.panel, color=c.muted, size=9).pack(side="right", padx=8)
             entry.bind("<FocusOut>", self.commit_deband_fields, add="+")
             entry.bind("<Return>", self.commit_deband_fields)
+        self.deband_hint = self.label(parent, DEBAND_HINT, bg=c.panel, color=c.muted, size=9)
+        self.deband_hint.configure(wraplength=218, justify="left")
+        self.deband_hint.pack(anchor="w", pady=(6, 0))
 
     def label(self, parent, text, bg=None, color=None, size=10, bold=False):
         return self.appearance.make(tk.Label, parent, text=text, bg=bg or self.colors.bg, fg=color or (self.colors.caption if bg is self.colors.panel else self.colors.text),
@@ -572,16 +525,19 @@ class Editor:
             return self.document["presets"][row]["name"]
         return "Custom configuration" if self.player.strip(self.document["active"]).strip() else "Plezy defaults"
 
-    def style_preset_rows(self, active):
-        colors = self.colors
-        for index, row in enumerate(self.rows):
-            foreground = colors.alternate_text if index % 2 else colors.text
-            if row == active:
-                foreground = colors.panel_accent if index % 2 else colors.accent
-            self.listbox.itemconfigure(index, bg=colors.row_background(index), fg=foreground)
+    def style_preset_rows(self):
+        tree, colors = self.preset_tree, self.colors
+        for tag, index in (("even", 0), ("odd", 1)):
+            tree.tag_configure(tag, background=colors.row_background(index), foreground=colors.panel_text)
+        tree.tag_configure("playing", foreground=colors.panel_accent)
+        font = self.appearance.typeface(11)
+        width = max((font.measure(tree.set(item, "name")) for item in tree.get_children()), default=0)
+        tree.column("name", width=max(140, width + 14), minwidth=max(100, width + 10))
+        tree.column("star", width=font.measure("★") + 14)
 
     def draw_list(self):
-        self.listbox.delete(0, "end")
+        tree = self.preset_tree
+        tree.delete(*tree.get_children())
         active = self.active_index()
         presets = self.document["presets"]
         choices = ["No default", *(preset["name"] for preset in presets)]
@@ -591,20 +547,22 @@ class Editor:
         self.favorite_rows = self.store.favorite_rows(presets)
         self.comparison_rows = self.store.comparison_rows(presets)
         favorites = set(self.favorite_rows.values())
-        self.rows = ["current", *range(len(presets))]
+        rows = ["current", *range(len(presets))]
         if self.row == "new":
-            self.rows.append("new")
-        for index, row in enumerate(self.rows):
+            rows.append("new")
+        for index, row in enumerate(rows):
             name = (presets[row]["name"] if isinstance(row, int)
                     else "Current configuration" if row == "current" else "New preset")
-            if row in favorites:
-                name = "★ " + name
-            self.listbox.insert("end", ("  ●  " if row == active else "       ") + name)
+            marker = " ●  " if row == active else "     "
+            tags = ["odd" if index % 2 else "even"]
+            if row == active:
+                tags.insert(0, "playing")
+            tree.insert("", "end", iid=str(row), values=(marker + name, "★" if row in favorites else ""), tags=tags)
             if row == self.row:
-                self.listbox.selection_set(index)
-                self.listbox.activate(index)
-                self.listbox.see(index)
-        self.style_preset_rows(active)
+                tree.selection_set(str(row))
+                tree.focus(str(row))
+                tree.see(str(row))
+        self.style_preset_rows()
         self.active_label.configure(text="Selected for Plezy  ·  " + self.active_name(active))
         full = len(favorites) == FAVORITE_COUNT and self.row not in favorites
         favorite_text = "Remove favorite" if self.row in favorites else "Favorites full" if full else "Add favorite"
@@ -635,15 +593,15 @@ class Editor:
                 frame.pack(fill="both", expand=True)
             else:
                 frame.pack_forget()
-            selected = "Accent.TButton" if key == "Per-Show Settings" else "Navigation.Accent.TButton"
-            self.navigation[key].configure(style=selected if key == name else "TButton")
+            self.navigation[key].configure(style="Current.Tab.Flat.TButton" if key == name else "Tab.Flat.TButton")
+            self.appearance.configure(self.tab_marks[key], bg=self.colors.sidebar_focus if key == name else self.colors.sidebar)
         self.page = name
         self.viewport.home()
         if name == "Per-Show Settings":
             self.playback_bar.pack_forget()
             self.show_library.open()
         else:
-            self.playback_bar.pack(side="left", fill="x", expand=True, padx=(0, 8))
+            self.playback_bar.pack(side="bottom", fill="x", before=self.pages[name].master)
         self.navigation[name].focus_set()
 
     def show_editor(self):
@@ -869,25 +827,30 @@ class Editor:
     def leave_draft(self):
         if not self.dirty():
             return True
-        answer = messagebox.askyesnocancel("Unsaved edits", "Save the edits to this configuration?", parent=self.root)
+        answer = messagebox.askyesnocancel("Unsaved edits", "Save the edits to this configuration?",
+                                           parent=self.root, editing=self.name.get().strip() or "Current configuration")
         if answer is True:
             return self.save() is True
         return answer is False
 
     def on_select(self, _):
-        selected = self.listbox.curselection()
-        if not selected:
+        selected = self.preset_tree.selection()
+        if self.selecting or not selected or selected[0] == str(self.row):
             return
-        row = self.rows[selected[0]]
-        if row != self.row and self.leave_draft():
-            self.show(row)
-        elif row != self.row:
-            self.draw_list()
+        key = selected[0]
+        # Rebuilding the tree queues selection events. A modal prompt can
+        # deliver them before the original selection has finished saving.
+        self.selecting = True
+        try:
+            if self.leave_draft():
+                self.show(int(key) if key.isdecimal() else key)
+            else:
+                self.draw_list()
+        finally:
+            self.selecting = False
 
     def double_click(self, event):
-        index = self.listbox.nearest(event.y)
-        bounds = self.listbox.bbox(index)
-        if bounds and bounds[1] <= event.y < bounds[1] + bounds[3] and self.rows[index] == self.row:
+        if self.preset_tree.identify_row(event.y) == str(self.row):
             self.use_selected()
         return "break"
 
@@ -1235,7 +1198,7 @@ class Editor:
             role = "warn"
         elif state == "live":
             role = "success"
-        self.appearance.configure_status(self.connection, status, role, panel=True)
+        self.appearance.configure_status(self.connection, status, role)
         self.status.configure(text=detail)
         if self.switcher:
             active = self.active_index()
@@ -1399,7 +1362,7 @@ def main():
 
         def report_error(kind, _error, _traceback):
             editor.error = f"Unexpected {kind.__name__}. Check your changes before retrying."
-            editor.appearance.configure_status(editor.connection, editor.error, "error", panel=True)
+            editor.appearance.configure_status(editor.connection, editor.error, "error")
 
         root.report_callback_exception = report_error
         root.deiconify()
