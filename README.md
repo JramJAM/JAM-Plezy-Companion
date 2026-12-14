@@ -8,10 +8,10 @@ For example, if you notice bands of color in a dark scene, turn on **Deband** an
 
 JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). It also includes **TailShots** for sending new screenshots to another device you own.
 
-**Plezy and Companion are separate downloads.** On Linux, follow [Linux setup](#linux-setup). The screenshots below show Windows. Linux uses the same modules with desktop-specific controls.
+**Plezy and Companion are separate downloads.** The screenshots below show Windows. Linux uses the same modules with desktop-specific controls.
 
-1. **[Download Plezy for Windows from edde746’s GitHub releases](https://github.com/edde746/plezy/releases/latest)** — choose `plezy-windows-installer.exe` under **Assets**.
-2. **[Download JAM Plezy Companion for Windows][companion-release]** — choose the **JAM Plezy Companion** ZIP under **Assets**.
+1. **[Download Plezy from edde746’s latest release](https://github.com/edde746/plezy/releases/latest)**. Under **Assets**, choose `plezy-windows-installer.exe` for Windows or the package for your Linux distribution.
+2. **[Download JAM Plezy Companion][companion-release]**. Under **Assets**, choose the **Windows ZIP** or follow [Linux setup](#linux-setup) for the **Linux tar.gz** archive.
 
 [First installation](#first-installation) · [Upgrade Companion](#upgrade-an-existing-copy) · [Companion release notes][companion-release]
 
@@ -34,7 +34,7 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
 
 1. If you need Plezy, open [edde746’s latest Plezy release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once under your Windows account, then close it so it can save its settings.
 2. Install Python if needed. Use a Windows installer, keep Tcl/Tk enabled and add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell.
-3. Open the [latest Companion release][companion-release]. Under **Assets**, choose the **JAM Plezy Companion** ZIP. Skip the **Source code** downloads.
+3. Open the [latest Companion release][companion-release]. Under **Assets**, choose the **JAM Plezy Companion** ZIP for Windows. Skip the **Source code** downloads.
 4. Right-click the ZIP and choose **Extract All**. Open the extracted **JAM Plezy Companion** folder. Keep **JAM Plezy Companion.cmd** and the **App** folder together if you move the program.
 5. Follow [Getting Started](#getting-started) to try your first preset. For offline help, open `App/README.md` in a Markdown viewer to see the screenshots or in Notepad to read the text.
 
@@ -43,7 +43,7 @@ JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the m
 If Tk is missing, install it for Python 3 through your package manager. On Linux systems based on Ubuntu 24.04, setup can download Tk for your account instead. This requires an internet connection.
 
 1. Open [Plezy’s latest release](https://github.com/edde746/plezy/releases/latest). If your system uses `.deb` packages and has a 64-bit Intel or AMD processor, choose `plezy-linux-x64.deb` under **Assets**. Open it in your software installer and select **Install**. On other Linux systems, choose a package for your distribution. Open Plezy once, then close it.
-2. If you already have the Companion project folder, use it. Otherwise open the [Companion project](https://github.com/JramJAM/JAM-Plezy-Companion), choose **Code → Download ZIP**, extract the whole folder and move it where you want to keep it. The published Companion release is for Windows.
+2. Open the [latest Companion release][companion-release]. Under **Assets**, download the **JAM Plezy Companion** Linux archive ending in `.tar.gz`. If it isn't listed yet, open the [Companion project](https://github.com/JramJAM/JAM-Plezy-Companion) and choose **Code → Download ZIP**. Extract the entire archive and move the folder where you want to keep it.
 3. In your file manager, open the folder that contains **JAM Plezy Companion.sh** and **App**. Right-click an empty space and choose **Open in Terminal**. Run these two lines once.
 
    ```sh
@@ -60,11 +60,12 @@ To run directly, use `"./JAM Plezy Companion.sh"` in the same folder. To remove 
 
 Companion reads your presets and preferences from your account on this computer, so you can keep them when you upgrade.
 
-1. If you use TailShots, stop watching and clear **Start TailShots watching when Plezy opens**. **Dry run** resets when you close Companion, but **Delete after sending** stays saved.
+1. If you use TailShots, stop watching and clear **Start TailShots watching when Plezy opens**. **Dry run** resets when you close Companion, but **Delete after sending** stays saved. On Linux, if you set up **Ctrl+Alt+B** in the switcher, select **Remove desktop Ctrl+Alt+B…** in the old copy.
 2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. If a conflict appears, follow [Troubleshooting](#troubleshooting) before continuing.
 3. Back up both [settings folders](#where-settings-are-saved) to a private location. If you customized `App/modern-color-schemes.json`, keep a separate copy of that file too.
-4. **Windows** — Download the **JAM Plezy Companion** ZIP from the [latest Companion release][companion-release]. Right-click the ZIP, choose **Extract All** and pick a fresh folder. Under the same Windows account, open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
-   **Linux** — Update your existing project folder or extract a new copy and repeat [Linux setup](#linux-setup) there. Keep your Plezy profile in place. The menu entry will point to the folder where you last ran setup.
+4. Install the new copy in a fresh folder under the same account.
+   - **Windows** — Download the **JAM Plezy Companion** Windows ZIP from the [latest Companion release][companion-release]. Right-click the ZIP and choose **Extract All**. Open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
+   - **Linux** — Follow [Linux setup](#linux-setup) starting at step 2. Keep your Plezy profile in place. Setup points the menu entry to the new folder. Set up **Ctrl+Alt+B** again if you use it.
 5. Check your presets, favorites and series settings. Before restarting TailShots, verify the receiving device, screenshot folder and **Delete after sending** setting. Turn automatic watching back on only if you want it.
 
 ## Getting Started
