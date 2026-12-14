@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,6 +11,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_linux_profiles
 import sync_main
 import git_privacy
 
@@ -18,6 +20,51 @@ GUARD = Path(__file__).resolve().with_name("git_privacy.py")
 
 
 class LinuxProfiles(unittest.TestCase):
+    def test_only_reviewed_gtk_attributes_are_excluded_from_label_matches(self):
+        source = "return rgb(round(c * 255) for c in (value.first, value.second, value.third))"
+        with patch.object(git_privacy, "git", return_value=source.encode()):
+            labels = check_linux_profiles.ReviewedGtkLabels(re.compile(r"first|second|third"))
+            other = check_linux_profiles.ReviewedGtkLabels(re.compile(r"first|second|third|value"))
+        git_privacy.check_text(source, (labels, set()))
+        for content in (source + " # second", repr(source), "# " + source, source + "\n" + source,
+                        "preset second", "refs/tags/second", "notes/second.txt", "value.second"):
+            with self.subTest(content=content), self.assertRaises(SystemExit):
+                git_privacy.check_text(content, (labels, set()))
+        for values in ((other, set()), (labels, {"value.second"})):
+            with self.assertRaises(SystemExit):
+                git_privacy.check_text(source, values)
+        with patch.object(git_privacy, "git", return_value=b"value.first"):
+            with self.assertRaises(ValueError):
+                check_linux_profiles.ReviewedGtkLabels(re.compile("first"))
+
+    def test_gtk_exception_is_confined_to_the_original_commit(self):
+        original = check_linux_profiles.GTK_INTRODUCTION
+        later = "e" * 40
+        private = re.compile("second"), set()
+        source = "return rgb(round(c * 255) for c in (value.first, value.second, value.third))"
+
+        def read_git(*args):
+            if args[0] == "rev-list":
+                return f"{original}\n{later}\n".encode()
+            if args[1] == "commit":
+                return b"Ordinary message"
+            self.assertEqual(args, ("cat-file", "blob", original + ":App/linux_appearance.py"))
+            return source.encode()
+
+        with patch.object(check_linux_profiles, "values", return_value=private), \
+                patch.object(git_privacy, "git", side_effect=read_git), \
+                patch.object(git_privacy, "check_changes") as changes:
+            check_linux_profiles.main(["a" * 40, later])
+            check_linux_profiles.main(["--staged"])
+            reviewed, subsequent, staged = changes.call_args_list
+            git_privacy.check_text(source, reviewed.args[0])
+            for call in (subsequent, staged):
+                with self.assertRaises(SystemExit):
+                    git_privacy.check_text(source, call.args[0])
+            with patch.object(git_privacy, "git", side_effect=[original.encode(), b"preset second"]):
+                with self.assertRaises(SystemExit):
+                    check_linux_profiles.main(["a" * 40, original])
+
     def test_xdg_without_windows_variables(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
                 "XDG_CONFIG_HOME": temp, "XDG_DATA_HOME": temp}, clear=True), \
