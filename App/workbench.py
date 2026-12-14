@@ -129,7 +129,7 @@ def menu_indicators(menu, app):
 
 def build_home(editor, page):
     editor.label(page, "Select Module", size=21, bold=True).pack(anchor="w", padx=36, pady=(30, 20))
-    modules = (("Conf Edit", "Edit MPV presets and switch them during playback."),
+    modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
                ("Subtitles", "Set dialogue position and size for each show."),
                ("TailShots", "Send Plezy screenshots to a Tailscale device."))
     app, colors = editor.appearance, editor.colors

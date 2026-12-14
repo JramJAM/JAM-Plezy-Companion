@@ -31,7 +31,7 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_editing_selection_does_not_activate_until_enter(self):
         editor = self.editor
-        editor.navigation["Conf Edit"].invoke()
+        editor.navigation["Conf Control"].invoke()
         editor.show(0)
         editor.toggle_favorite()
         self.root.update()
@@ -53,7 +53,7 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_toolbar_settings_persist_across_navigation_and_reload(self):
         editor = self.editor
-        editor.open_page("Conf Edit")
+        editor.open_page("Conf Control")
         editor.config.insert("end", "\n# draft")
         for index, key in enumerate(LAUNCH_OPTIONS):
             editor.startup_menu.invoke(index)
@@ -70,7 +70,7 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_narrow_layout_keeps_draft_and_reverses_on_resize(self):
         editor = self.editor
-        editor.open_page("Conf Edit")
+        editor.open_page("Conf Control")
         editor.config.insert("end", "\n# draft")
         for width, stacked in ((740, True), (1500, False)):
             self.root.geometry(f"{width}x720")

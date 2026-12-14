@@ -182,18 +182,18 @@ class Editor:
         self.viewport = Viewport(root, self.appearance)
         content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         self.pages = {name: self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-                      for name in ("Select Module", "Conf Edit", "Subtitles", "TailShots", "Per-Show Settings")}
+                      for name in ("Select Module", "Conf Control", "Subtitles", "TailShots", "Per-Show Settings")}
         workbench.build_toolbar(self, LAUNCH_OPTIONS)
         self.build_footer(self.viewport.body)
         content.pack(fill="both", expand=True)
         workbench.build_home(self, self.pages["Select Module"])
-        self.build_configuration(self.pages["Conf Edit"])
+        self.build_configuration(self.pages["Conf Control"])
         build_subtitles(self, self.pages["Subtitles"])
         self.screenshots = Screenshots(self.pages["TailShots"], self)
         self.show_library = ShowLibrary(self.pages["Per-Show Settings"], self)
         self.open_page("Select Module")
-        root.bind("<Control-s>", lambda _: self.page == "Conf Edit" and self.save())
-        root.bind("<Control-Return>", lambda _: self.page == "Conf Edit" and self.save(activate=True))
+        root.bind("<Control-s>", lambda _: self.page == "Conf Control" and self.save())
+        root.bind("<Control-Return>", lambda _: self.page == "Conf Control" and self.save(activate=True))
         self.config.bind("<Control-Return>", self.apply_shortcut)
         self.fit_controls()
         bind_close(root, self.close)
@@ -390,7 +390,7 @@ class Editor:
                 message += " · Could not apply: " + ", ".join(failures)
         else:
             message = ("Play a recognized episode in Plezy." if self.player.enabled(self.store.disk["active"])
-                       else "Enable live switching in Conf Edit to adjust subtitles during playback.")
+                       else "Enable live switching in Conf Control to adjust subtitles during playback.")
         self.subtitle_status.configure(text=message)
         self.subtitle_hint.configure(text=(
             "Turn off Global Override to adjust subtitles for a recognized show." if global_mode else
@@ -605,7 +605,7 @@ class Editor:
         self.navigation[name].focus_set()
 
     def show_editor(self):
-        self.open_page("Conf Edit")
+        self.open_page("Conf Control")
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
@@ -1188,7 +1188,7 @@ class Editor:
         else:
             status = "Waiting for Plezy playback"
         if pending and not detail:
-            detail = "Saved in Conf Edit. Syncs to Plezy when it closes."
+            detail = "Saved in Conf Control. Syncs to Plezy when it closes."
         if self.playing_show and self.pids and enabled:
             status = f"{self.playing_show[1]}  ·  {status}"
         role = "information"

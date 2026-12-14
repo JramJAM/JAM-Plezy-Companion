@@ -100,7 +100,7 @@ class AppearanceTests(unittest.TestCase):
                 root.update()
                 editor.open_switcher()
                 sw = editor.switcher
-                editor.open_page("Conf Edit")
+                editor.open_page("Conf Control")
                 editor.config.insert("end", "# unfinished")
                 sw.open_key_recorder()
                 dialog = sw.key_recorder.window
@@ -126,7 +126,7 @@ class AppearanceTests(unittest.TestCase):
                         panel = blend(base, resources.foreground, .075)
                         main, side = (panel, base) if resources.dark else (base, panel)
                     self.assertEqual(root["bg"], main)
-                    self.assertEqual(editor.navigation["Conf Edit"].master["bg"], side)
+                    self.assertEqual(editor.navigation["Conf Control"].master["bg"], side)
                     self.assertEqual(editor.launch_button.master["bg"], side)
                     self.assertEqual(style.lookup("Flat.TButton", "background"), side)
                     for page in editor.pages.values():

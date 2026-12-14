@@ -117,10 +117,10 @@ class ThemeTests(unittest.TestCase):
                 self.assertLessEqual(left + widget.winfo_width(), canvas.winfo_width())
                 self.assertLessEqual(top + widget.winfo_height(), canvas.winfo_height())
 
-            editor.open_page("Conf Edit")
+            editor.open_page("Conf Control")
             root.update()
             check_focus(editor.apply_button, view.canvas)
-            check_focus(editor.navigation["Conf Edit"], view.canvas)
+            check_focus(editor.navigation["Conf Control"], view.canvas)
             editor.select_theme(next(iter(editor.appearance.themes)))
             editor.add()
             root.update()
@@ -192,7 +192,7 @@ class ThemeTests(unittest.TestCase):
             self.assertFalse(self.journal.exists())
             editor.open_switcher()
             sw = editor.switcher
-            editor.open_page("Conf Edit")
+            editor.open_page("Conf Control")
             editor.config.insert("end", "# unfinished")
             popup = str(root.tk.call("ttk::combobox::PopdownWindow", editor.default_picker)) + ".f.l"
             editor.theme_button.invoke()
@@ -419,7 +419,7 @@ class ThemeTests(unittest.TestCase):
         self.prefs.write_text(json.dumps({"mpv_config_presets": presets}))
         with self.running_editor() as editor:
             root = editor.root
-            editor.open_page("Conf Edit")
+            editor.open_page("Conf Control")
             editor.select_theme(next(iter(editor.appearance.themes)))
             self.assertGreater(editor.colors.overlay_opacity, 0)
             editor.show(0)

@@ -168,7 +168,7 @@ class LivePlayer:
 
     def read_core_state(self, startup):
         # MPV owns this state for the lifetime of its core, including when
-        # Conf Edit closes and later reconnects to the same video.
+        # Conf Control closes and later reconnects to the same video.
         try:
             state = self.pipe.command("get_property", CORE_STATE)
         except MpvError:

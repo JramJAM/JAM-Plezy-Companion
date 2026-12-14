@@ -140,7 +140,7 @@ class EditorTests(unittest.TestCase):
         self.editor = Editor(root, self.store, None, fixture=True)
         self.addCleanup(self.finish)
         root.update()
-        self.editor.open_page("Conf Edit")
+        self.editor.open_page("Conf Control")
         root.update()
 
     def finish(self):
