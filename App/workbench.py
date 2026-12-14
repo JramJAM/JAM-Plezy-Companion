@@ -63,7 +63,6 @@ def build_toolbar(editor, options):
     editor.mode_button = ttk.Button(nav, name="switch_mode", style="Mode.Flat.TButton", width=2,
                                     command=editor.toggle_mode)
     editor.mode_button.grid(row=0, column=len(editor.pages) + 2)
-    editor.mode_button.bind("<Button-3>", lambda _: editor.select_theme(None))
     for event in ("<Enter>", "<FocusIn>", "<Leave>", "<FocusOut>"):
         editor.mode_button.bind(event, editor.describe_mode)
 

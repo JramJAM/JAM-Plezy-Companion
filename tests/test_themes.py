@@ -211,7 +211,7 @@ class ThemeTests(unittest.TestCase):
                     r = theme.roles
                     self.assertEqual(editor.appearance.theme_id, key)
                     self.assertEqual(editor.appearance.resources.dark, theme.dark)
-                    self.assertTrue(editor.mode_button.instate(["disabled"]))
+                    self.assertTrue(editor.mode_button.instate(["!disabled"]))
                     self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], key)
                     self.assertEqual([k for k, b in picker.cards.items() if b["text"].startswith("✓")], [key])
                     image = picker.previews[key]
@@ -246,23 +246,34 @@ class ThemeTests(unittest.TestCase):
             self.assertTrue(sw.compact.winfo_ismapped())
             self.assertEqual(sw.compact["bg"], editor.colors.bg)
 
-    def test_right_click_restores_system_and_unlocks_mode_toggle(self):
+    def test_left_click_restores_system_then_toggles_session_mode(self):
         with self.running_editor() as editor:
             button = editor.mode_button
             app = editor.appearance
-            editor.select_theme(next(iter(app.themes)))
-            self.assertTrue(button.instate(["disabled"]))
+
+            def click():
+                button.event_generate("<ButtonPress-1>", x=5, y=5)
+                button.event_generate("<ButtonRelease-1>", x=5, y=5)
+
+            custom = next(iter(app.themes))
+            editor.select_theme(custom)
+            self.assertTrue(button.instate(["!disabled"]))
+            button.event_generate("<Enter>")
+            self.assertEqual(editor.mode_hint["text"], "Restore System Default")
             button.event_generate("<Button-3>")
+            self.assertEqual(app.theme_id, custom)
+            click()
             self.assertIsNone(editor.theme_picker)
             self.assertIsNone(app.theme_id)
+            self.assertIsNone(app.dark_override)
             self.assertEqual(app.resources, self.system)
             self.assertTrue(button.instate(["!disabled"]))
             self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], SYSTEM)
 
-            button.invoke()
-            self.assertNotEqual(app.resources.dark, self.system.dark)
             with patch.object(editor.store, "set_theme") as save:
-                button.event_generate("<Button-3>")
+                click()
+                self.assertNotEqual(app.resources.dark, self.system.dark)
+                click()
                 self.assertIsNone(app.dark_override)
                 self.assertEqual(app.resources, self.system)
                 save.assert_not_called()

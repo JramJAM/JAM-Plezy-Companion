@@ -146,8 +146,7 @@ class Editor:
     def update_mode_button(self):
         resources = self.appearance.resources
         self.mode_button.configure(text="☾" if resources.dark else "☀")
-        locked = resources.high_contrast or self.appearance.theme_id is not None
-        self.mode_button.state(["disabled" if locked else "!disabled"])
+        self.mode_button.state(["disabled" if resources.high_contrast else "!disabled"])
         self.mode_hint.place_forget()
 
     def describe_mode(self, event):
@@ -156,7 +155,7 @@ class Editor:
         elif self.appearance.resources.high_contrast:
             text = "High contrast is active"
         elif self.appearance.theme_id:
-            text = "Right-click to restore System Default"
+            text = "Restore System Default"
         else:
             mode = "light" if self.appearance.resources.dark else "dark"
             text = f"Switch to {mode} mode for this session"
@@ -167,7 +166,10 @@ class Editor:
             self.mode_hint.place_forget()
 
     def toggle_mode(self):
-        if self.appearance.theme_id or self.appearance.resources.high_contrast:
+        if self.appearance.resources.high_contrast:
+            return
+        if self.appearance.theme_id:
+            self.select_theme(None)
             return
         self.appearance.dark_override = not self.appearance.resources.dark
         self.apply_appearance()
