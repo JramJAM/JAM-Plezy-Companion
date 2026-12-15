@@ -17,14 +17,13 @@ REVIEWED = "d5e8c749d62953dca068f495b2ce2e3a1f9b36a6"
 EVENTS = ("pre-commit", "commit-msg", "pre-push")
 # Exact captures approved after visual review. Never allow arbitrary binary images.
 SCREENSHOTS = {
-    "docs/screenshots/compact.png": "06a57f87d0d23a04c1bd2a44786a8a488b773d31a57665444a9f9373c265e5ab",
-    "docs/screenshots/modules.png": "235258ce65fa583e56be1bc810acfbdd5667c6723c92eba17672f3cfa13b067f",
-    "docs/screenshots/presets.png": "27e050c09fab06ae9a0e9f64637d0586c0a5409bdfa45592fee7d8d69934dac3",
-    "docs/screenshots/shows.png": "17216eab4522cad0e30f737a0fb24209409e2cc11343e2f8e002941b949eec16",
-    "docs/screenshots/subtitles.png": "f48330046d0cddcdac84f2efff8b617ccf7ff6e1559fdd5226ab551e4430a5a8",
-    "docs/screenshots/switcher.png": "81f78279585532e0ab79a1aa7d9e7450db0d50d6d3562b2799f14c034721843b",
-    "docs/screenshots/tailshots.png": "559d97a53e21325b03da1c3509fe2fe32b6b4110987200d20da38ebb028e084b",
-    "docs/screenshots/themes.png": "348850b3a4e6fa90aa0c63f434b48af02e5cdc81fea245943377d20627ec431c",
+    "docs/screenshots/compact.png": "78cf09b3c07cc4874b2442585a8c89b5243269497770f20bb7420c41007cd0d4",
+    "docs/screenshots/modules.png": "1bd84331001202252aeac50ec01d2a17d388dbe998e87ece4ab5e4b78e5c32e7",
+    "docs/screenshots/presets.png": "43603af4aca3497eec05f70012283645d803bf720992a627a64d506f6bed8ac1",
+    "docs/screenshots/shows.png": "a043a48e96e3736ddf3630754b07b09658eb181c4da7f62adc15da4454525520",
+    "docs/screenshots/subtitles.png": "6ea4444b2fbe8ef720b7986c67712525f38ee30ee52c371a7c6e8e76ee07b46a",
+    "docs/screenshots/switcher.png": "0874e60c9b2b16e31abc7b3b3d86f76296cecb64957b6045a62250117c425554",
+    "docs/screenshots/themes.png": "82e90d62962e2337d7fa796b59a33e49d48415cdf6e836ec0a31c30c2acdc62f",
 }
 PRIVATE_TEXT = re.compile(
     r"\b[a-z]:[\\/]+users[\\/]+|/(?:home/[^/\s]+/|root/)|https?://[^/\s]+@|"

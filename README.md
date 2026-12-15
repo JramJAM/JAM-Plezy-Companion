@@ -2,217 +2,169 @@
 
 ## Overview
 
-JAM Plezy Companion lets you edit `mpv.conf` and adjust subtitle size and position **in real time while you watch**. You can **save different settings for each show**. With live switching enabled, Companion automatically applies your saved settings whenever it recognizes another episode of the same series.
+JAM Plezy Companion lets you change picture settings and subtitles while you watch a video in [Plezy](https://github.com/edde746/plezy). Save a picture setup as a **preset**, compare two presets on the same scene, or give one movie larger subtitles. Companion can remember settings across episodes when it recognizes the series.
 
-For example, if you notice bands of color in a dark scene, turn on **Deband** and compare the picture while the scene plays. Save those picture settings as a **preset** for that show and give it larger subtitles. Other shows can keep their own settings.
+**[Download Companion for Windows or Linux](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest)** - **[Get the separate Plezy player from edde746](https://github.com/edde746/plezy/releases/latest)**
 
-JAM Plezy Companion is an independent Windows and Linux add-on for [Plezy, the media player by edde746](https://github.com/edde746/plezy). It also includes **TailShots** for sending new screenshots to another device you own.
+Choose **Conf Control** for picture presets or **Subtitles** for dialogue position and size. You can click anywhere in either row. The tabs along the top let you switch pages without closing the editor.
 
-**Plezy and Companion are separate downloads.** The screenshots below show Windows. Linux uses the same modules with desktop-specific controls.
+![Select Module with the Conf Control and Subtitles rows together in one box](docs/screenshots/modules.png)
 
-1. **[Download Plezy from edde746’s latest release](https://github.com/edde746/plezy/releases/latest)**. Under **Assets**, choose `plezy-windows-installer.exe` for Windows or the package for your Linux distribution.
-2. **[Download JAM Plezy Companion][companion-release]**. Under **Assets**, choose the **Windows ZIP** or follow [Linux setup](#linux-setup) for the **Linux tar.gz** archive.
-
-[First installation](#first-installation) · [Upgrade Companion](#upgrade-an-existing-copy) · [Companion release notes][companion-release]
-
-[companion-release]: https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest
-
-![The starting screen with Conf Edit, Subtitles and TailShots, plus the launch options](docs/screenshots/modules.png)
+The screenshots show the Windows app in dark mode with sample settings and simulated playback. Linux uses the same pages with different shortcut options.
 
 ## System Requirements
 
-- **Windows** with the [Plezy player for Windows](https://github.com/edde746/plezy/releases/latest), or **Linux** with Plezy for Linux. These steps were tested on Ubuntu-based Linux on a 64-bit PC. Use a Wayland desktop with XWayland. Companion also opens on X11, but [Plezy 2.26 requires Wayland for video](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc).
-- **Windows** needs [Python for Windows](https://www.python.org/downloads/windows/), version 3.10 or newer with Tcl/Tk (Tkinter). No extra Python packages are needed.
-- **Linux** needs Python 3.10 or later with Tk. For desktop colors, fonts and the optional shortcut button, install the GTK 3 bindings for Python. On Ubuntu-based Linux, the packages are `python3-gi` and `gir1.2-gtk-3.0`.
-- **TailShots** uses Windows PowerShell on Windows and Python on Linux. Sending files requires [Tailscale with Taildrop](https://tailscale.com/docs/features/taildrop) on both devices and a working connection. You can use the other modules without Tailscale.
+- **Both systems** need Plezy and Python 3.10 or newer with Tk, the window toolkit included with many Python installations. Companion uses the player built into Plezy. You don't need to install a separate MPV player.
+- **Windows** needs an installed Python that the launcher can find through the Python launcher, PATH or uv.
+- **Linux** needs a graphical desktop with X11 or XWayland. Use Wayland with XWayland for playback because [Plezy 2.26 needs Wayland for video](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc). GTK 3 support lets Companion follow desktop colors and fonts.
 
 ## Installation
 
-### First installation
+### Windows
 
-**Windows**
+1. Open [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once, then close it so it can save its settings.
+2. If needed, install [Python for Windows](https://www.python.org/downloads/windows/). Keep Tcl/Tk enabled and add Python to PATH if offered.
+3. Open [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the **JAM Plezy Companion Windows ZIP**. Skip the source code archives.
+4. Right-click the ZIP, choose **Extract All**, and open the extracted **JAM Plezy Companion** folder. Double-click **JAM Plezy Companion.cmd**. Keep the launcher beside the **App** folder.
 
-1. If you need Plezy, open [edde746’s latest Plezy release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once under your Windows account, then close it so it can save its settings.
-2. Install Python if needed. Use a Windows installer, keep Tcl/Tk enabled and add Python to PATH if offered. If you already use [uv](https://docs.astral.sh/uv/guides/install-python/), you can run `uv python install 3.13` in PowerShell.
-3. Open the [latest Companion release][companion-release]. Under **Assets**, choose the **JAM Plezy Companion** ZIP for Windows. Skip the **Source code** downloads.
-4. Right-click the ZIP and choose **Extract All**. Open the extracted **JAM Plezy Companion** folder. Keep **JAM Plezy Companion.cmd** and the **App** folder together if you move the program.
-5. Follow [Getting Started](#getting-started) to try your first preset. For offline help, open `App/README.md` in a Markdown viewer to see the screenshots or in Notepad to read the text.
+### Linux
 
-### Linux setup
-
-If Tk is missing, install it for Python 3 through your package manager. On Linux systems based on Ubuntu 24.04, setup can download Tk for your account instead. This requires an internet connection.
-
-1. Open [Plezy’s latest release](https://github.com/edde746/plezy/releases/latest). If your system uses `.deb` packages and has a 64-bit Intel or AMD processor, choose `plezy-linux-x64.deb` under **Assets**. Open it in your software installer and select **Install**. On other Linux systems, choose a package for your distribution. Open Plezy once, then close it.
-2. Open the [latest Companion release][companion-release]. Under **Assets**, download the **JAM Plezy Companion** Linux archive ending in `.tar.gz`. If it isn't listed yet, open the [Companion project](https://github.com/JramJAM/JAM-Plezy-Companion) and choose **Code → Download ZIP**. Extract the entire archive and move the folder where you want to keep it.
-3. In your file manager, open the folder that contains **JAM Plezy Companion.sh** and **App**. Right-click an empty space and choose **Open in Terminal**. Run these two lines once.
+1. Install the package for your distribution from [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Open Plezy once and then close it.
+2. Install Python 3 and Tk using your distribution's package manager. On Ubuntu the Tk package is `python3-tk`. For optional desktop integration, install `python3-gi` and `gir1.2-gtk-3.0`. On compatible Ubuntu-based systems, setup can download a private copy of Tk if it is missing.
+3. Under **Assets** on [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest), choose the **JAM Plezy Companion Linux tar.gz**. Extract the entire archive to a folder you want to keep.
+4. Open a terminal in the folder containing **JAM Plezy Companion.sh** and **App**. To add Companion to your applications menu, run these commands.
 
    ```sh
    chmod +x "JAM Plezy Companion.sh"
    "./JAM Plezy Companion.sh" --setup
    ```
 
-4. Setup adds a menu entry without enabling startup. Search **Applications** for **JAM Plezy Companion** and open it. You can add it to Favorites.
-5. If you see a profile question, choose the installation you actually use. If Companion asks for a file, select Plezy’s `shared_preferences.json` in the [settings folder](#where-settings-are-saved). You can also paste the full path into the file name box. In many Linux file managers, **Ctrl+H** shows hidden folders.
+5. Open **JAM Plezy Companion** from Applications or run `"./JAM Plezy Companion.sh"` in that folder. If asked, choose the Plezy installation you use. To locate its `shared_preferences.json`, see [Where settings are saved](#where-settings-are-saved).
 
-To run directly, use `"./JAM Plezy Companion.sh"` in the same folder. To remove the menu entry, run `"./JAM Plezy Companion.sh" --remove-menu`. This keeps the application and personal settings. Rerun setup after moving the application.
+Run setup again after moving the folder. To remove just the menu entry, run `"./JAM Plezy Companion.sh" --remove-menu`.
 
-### Upgrade an existing copy
+### Upgrading an existing copy
 
-Companion reads your presets and preferences from your account on this computer, so you can keep them when you upgrade.
-
-1. If you use TailShots, stop watching and clear **Start TailShots watching when Plezy opens**. **Dry run** resets when you close Companion, but **Delete after sending** stays saved. On Linux, if you set up **Ctrl+Alt+B** in the switcher, select **Remove desktop Ctrl+Alt+B…** in the old copy.
-2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. If a conflict appears, follow [Troubleshooting](#troubleshooting) before continuing.
-3. Back up both [settings folders](#where-settings-are-saved) to a private location. If you customized `App/modern-color-schemes.json`, keep a separate copy of that file too.
-4. Install the new copy in a fresh folder under the same account.
-   - **Windows** — Download the **JAM Plezy Companion** Windows ZIP from the [latest Companion release][companion-release]. Right-click the ZIP and choose **Extract All**. Open the new **JAM Plezy Companion** folder and double-click **JAM Plezy Companion.cmd**.
-   - **Linux** — Follow [Linux setup](#linux-setup) starting at step 2. Keep your Plezy profile in place. Setup points the menu entry to the new folder. Set up **Ctrl+Alt+B** again if you use it.
-5. Check your presets, favorites and series settings. Before restarting TailShots, verify the receiving device, screenshot folder and **Delete after sending** setting. Turn automatic watching back on only if you want it.
+1. Stop any automatic screenshot transfers in the older copy. On Linux, remove any desktop shortcut pointing to the old launcher before moving it.
+2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. Resolve any conflicts before upgrading.
+3. Back up both [settings folders](#where-settings-are-saved) privately. If you replaced the theme collection, also keep a copy of `App/modern-color-schemes.json`.
+4. Extract the new download into a **fresh folder** under the same account. Open the Windows launcher or repeat Linux setup. Recreate any desktop shortcut using the new location.
+5. Check your presets, favorites and series choices before removing the old copy. The offline manual and its pictures are in `App/README.md` and `App/docs/screenshots`. Use a Markdown viewer to see the pictures.
 
 ## Getting Started
 
-1. On Windows, double-click **JAM Plezy Companion.cmd**. On Linux, open **JAM Plezy Companion** from Applications. Choose **Conf Edit**.
-2. Click **Enable live switching** at the bottom. If you see **Disable live switching**, it is already enabled.
-3. Select **Launch Plezy**. Confirm a restart only when you are ready to close any current playback. On Linux, exit Plezy yourself within one minute after confirming. Companion waits for it to close, saves your changes and reopens the player. Play a video.
-4. Double-click a preset to use it. A dot marks the selection. Look for **Preset active in playback** in the bottom bar.
+### Make subtitles easier to read
 
-If the list contains only **Current configuration**, click **Duplicate**, give the copy a name and select **Save preset**. Duplicate it again with a different name. Turn on **Deband** to smooth bands of color in skies and shadows. Click **Use preset**. Double-click each copy to compare them on the same scene.
+1. Open Companion. Click **Enable live switching** at the bottom. If the button says **Disable live switching**, leave it enabled.
+2. Click **Launch Plezy**. If Plezy is already running, confirm a restart when you are ready to interrupt playback. On Linux, close Plezy yourself when prompted. Companion waits up to a minute and reopens it.
+3. Play a video and select a subtitle track in Plezy. Leave Companion open. Look for **Preset active in playback** at the bottom.
+4. Open **Subtitles**. Leave **Global Override** unchecked. Choose **Middle**, drag **Dialogue size** to 135%, and click the blue Apply button. The **Scope** panel tells you which videos the change affects.
 
-**Close Plezy first when you finish watching.** Companion saves edits locally while Plezy is open. It writes queued changes to Plezy’s settings after the player closes. If you closed Companion first, reopen it while Plezy is closed.
+To undo a local choice, click **Use player settings**. You can keep the video paused while adjusting it.
+
+**When you finish watching, close Plezy first.** Companion queues preset edits while the player runs and writes them to Plezy when it closes. If you closed Companion first, reopen it while Plezy is closed so pending edits can be saved.
 
 ## How to Use
 
-### Conf Edit
+### Subtitles
 
-Click once to edit a preset. Choose **New preset** to start from scratch or **Duplicate** to work from a copy. Enter one `option=value` per line in **mpv.conf**, the settings for Plezy’s video player. Start a line with `#` to leave a comment or turn off a setting. The Deband fields update the matching lines. Leave a field blank for the player default.
+![Subtitles with Middle selected at 135 percent and Global Override off for one video](docs/screenshots/subtitles.png)
 
-To replace the configuration, click inside **mpv.conf**, press **Ctrl+A** to select all the text and press **Ctrl+V** to paste. Use **Ctrl+Z** to undo the replacement.
+Choose **Bottom**, **Middle** or **Top**. Move the slider from 50% to 250%, then check the button label before applying.
 
-If you switch presets with unsaved edits, choose **Yes** to save and switch, **No** to discard the edits and switch, or **Cancel** to keep editing the current preset.
-
-![Conf Edit showing sample presets, the Deband controls and the configuration editor](docs/screenshots/presets.png)
-
-| Action | Result |
+| Button | Where the change applies |
 | --- | --- |
-| **Save preset** or **Ctrl+S** | Saves the name and settings. Changes to an active preset also apply during live playback. |
-| **Use preset** or **Ctrl+Enter** | Saves and selects the preset. Pressing **Enter** in the list also applies the selected saved preset. |
-| **Delete** | Asks for confirmation. Deleting the active preset keeps its values under **Current configuration**. |
-| **Reload** | Rereads the saved settings. Confirm discarding any queued changes only if you are ready to lose those edits. |
+| **Apply to this video** | Companion remembers the choice for this identifiable video. Other videos keep their own settings. |
+| **Apply to this show** | Companion recognizes the series and uses the choice for its episodes. |
+| **Apply for now** | Companion cannot reliably identify the video. The choice lasts for this playback only. |
+| **Apply globally** | With **Global Override** on, the same choice applies across videos. Turn it off to resume individual settings. |
+
+Drag the vertical line beside **Scope** to resize the panel. Companion remembers the width. With the divider focused, use the left and right arrow keys to move it. **End** restores the compact width and **Home** gives Scope the most room.
+
+These controls adjust the primary subtitle track. Some subtitles have fixed positions. Picture-based subtitles such as PGS can extend beyond the edges when enlarged. Reduce the size or try **Middle** if part of a caption disappears.
+
+### Conf Control
+
+A preset is a named set of instructions for Plezy's video player. For example, if a sky shows visible bands of color, try comparing the original picture with a copy that has **Deband** enabled.
+
+1. Select **Current configuration** or another starting point. Click **Duplicate**, enter a unique name, and click **Save preset**.
+2. Select the copy, enable **Deband**, and choose **Use preset**. Leave the number fields blank to use MPV defaults. The fields and the matching lines in the editor update together.
+3. Double-click a saved preset to switch to it. A dot and the **Selected for Plezy** line identify the active preset. A single click opens a preset for editing, so the highlighted row can differ from the active preset.
+
+![Conf Control showing a preset library, the mpv.conf editor and Deband settings](docs/screenshots/presets.png)
+
+| Action | What it does |
+| --- | --- |
+| **+ New preset** | Start with a blank configuration. Enter one `option=value` per line. A line starting with `#` is a comment. |
+| **Save preset** or **Ctrl+S** | Save your edits. Editing the active preset also updates the active settings. |
+| **Use preset** or **Ctrl+Enter** | Save and select the preset. Pressing Enter in the list uses a saved preset. |
+| **Add favorite** | Put a saved preset in one of six switcher slots. A star marks each favorite. |
+| **Delete** | Confirm removal of the preset. The active picture settings can remain under **Current configuration**. |
+
+Inside **mpv.conf**, use **Ctrl+A** to select all, **Ctrl+V** to paste and **Ctrl+Z** to undo. Use **Ctrl+Tab** or **Ctrl+Shift+Tab** to leave the text editor. When switching away from unsaved edits, you can save, discard or cancel.
 
 ### Per-Show Settings
 
-1. With [live switching enabled](#getting-started), play an episode and wait for the series name in the playback bar. Companion uses Plezy’s local episode information to identify the show.
-2. In **Conf Edit**, leave **Global Override** off. To try changes just for this show, select a preset, click **Duplicate** and give the copy a new name. Edit `mpv.conf` and click **Use preset** to see the effect on the current scene. Some options require reopening the video.
-3. In **Subtitles**, leave its **Global Override** off too. Adjust **Dialogue size** and position, then click **Apply to this show** to see the change and save it for the series.
+With live switching enabled, play an episode and wait for the series name. Companion uses Plezy's local episode information to recognize a series. Leave **Global Override** off in **Conf Control** and use a preset to associate it with the show. Choose **Apply to this show** in **Subtitles** to remember dialogue settings separately.
 
-Companion remembers both choices across episodes and seasons. On Linux, it can also recognize downloaded episodes, including later parts of a split episode, when Plezy’s local library links the file to a single series.
+Open **Per-Show Settings** in the top row, search for a series and select it. The right side lets you save or clear the preset and subtitles independently, even when you're watching something else.
 
-To switch to another saved preset, double-click it, choose a favorite or use the A/B toggle. Choose a **Default Preset** for other videos and for when playback ends. **No default** keeps the current selection.
+![Per-Show Settings with three sample series and separate preset and subtitle controls](docs/screenshots/shows.png)
 
-To edit a different show, open **Per-Show Settings** at the bottom right. Search for a series and select its row. Save or clear its preset and subtitles separately, even when another series is playing. Return to another module to see the playback bar again.
+**Default Preset** in Conf Control supplies a fallback when a video has no associated show preset or playback ends. **No default** keeps the current selection. Conf Control's **Global Override** keeps your selected preset across videos. The subtitle override is independent.
 
-![Searchable list of sample series with separate preset and subtitle controls](docs/screenshots/shows.png)
+### Compare presets while watching
 
-**Global Override** in Conf Edit keeps your selected preset across videos. The separate override in Subtitles uses one subtitle setting across videos. Turning either override off resumes that module’s automatic choices. Your saved series choices stay in place.
+Click **Floating switcher** to keep a small control window available while the editor is minimized. Select two different saved presets under **A/B Toggle**, then click **Switch to A** or **Switch to B** to compare them on the same scene.
 
-### Subtitles
+![Full switcher with a preset pair, three favorites and independent overrides](docs/screenshots/switcher.png)
 
-While a recognized episode is playing, choose **Bottom**, **Middle** or **Top** and adjust **Dialogue size** from 50% to 250%. Click **Apply to this show**. **Use player settings** clears the show’s override. For all videos, turn on **Global Override** and click **Apply globally**. These controls affect primary text subtitles. Image-based subtitles and signs with fixed positions may look different.
+- **Favorites** let you switch directly. Enable **Global shortcuts** on Windows or **In-app shortcuts** on Linux for **Ctrl+Shift+F1** through **Ctrl+Shift+F6**.
+- **A/B** has its own shortcut. Click **Global key...** or **In-app key...**, press a combination and select **Save key**. Select **Turn off** to release it. Recording Tab or Esc requires the extra checkbox.
+- **Compact mode** keeps the favorites, comparison button and both overrides visible. Choose **Full switcher** to change the pair or adjust **Opacity**.
 
-![Subtitles with the global override on and dialogue size set to 115 percent](docs/screenshots/subtitles.png)
+![Compact switcher with the active favorite checked](docs/screenshots/compact.png)
 
-### Floating switcher and A/B comparison
+Shortcuts require a playing or paused video that Companion can detect. Windows global keys work across applications. Choose a combination you rarely use. Linux in-app keys require focus in Companion or the switcher.
 
-Select a saved preset and click **Add favorite**. You can pin up to six. Open **Floating switcher** to keep the controls above other windows, even when the editor is minimized. The preset and subtitle lines show where the current choices came from.
+#### Linux desktop shortcuts
 
-1. Pick two different presets in **A/B Toggle**. Use **Switch to A** and **Switch to B** to compare them. If neither is active, A comes first.
-2. Turn on **Global shortcuts** on Windows or **In-app shortcuts** on Linux to use **Ctrl+Shift+F1** through **Ctrl+Shift+F6** for your favorites. Each slot keeps its key until you remove that favorite.
-3. For a separate A/B shortcut, click **Global key…** on Windows or **In-app key…** on Linux, press a combination and click **Save key**. To assign Tab or Esc, enable **Record Tab or Esc as a shortcut** first. Use **Turn off** to release the saved key.
+To switch while Plezy has focus, save an A/B key and pair first. If **Set Ctrl+Alt+B for Plezy...** appears, click it and confirm. The desktop reserves this key even while Companion is closed. Keep Companion running during playback. Use **Remove desktop Ctrl+Alt+B...** before moving the launcher.
 
-Shortcuts work while Companion detects a playing or paused video. The shortcuts checkbox controls favorites only. Windows global keys work across applications. Choose a combination you rarely use so it won't interrupt typing. On Linux, click Companion or its switcher to use an in-app key. Clicking the video sends your keys to Plezy, even if the switcher stays on top.
+Alternatively, add a custom shortcut in your desktop's keyboard settings. Enter the full launcher path in double quotes followed by a space and `--compare` or `--favorite 1`. Replace 1 with a slot from 1 to 6. Keep a comparison key saved for A/B or enable in-app shortcuts for favorites.
 
-**Switch from the video on Linux**
+### Startup and themes
 
-1. Save an **In-app key…** for A/B and choose two different presets.
-2. If the full switcher shows **Set Ctrl+Alt+B for Plezy…**, select it and confirm. Your desktop reserves this combination across all apps, even when Companion is closed. If the button is missing, see **Other desktop shortcuts** below.
-3. Keep Companion open, click the video and press **Ctrl+Alt+B**. Press it again to switch back. Your original key still works inside Companion.
-4. To release the combination, select **Remove desktop Ctrl+Alt+B…**. Do this before moving or deleting Companion because the shortcut uses the launcher's location.
+Open **Startup options** to launch Plezy when Companion opens, open the floating switcher when Plezy starts, or minimize Companion when Plezy starts. Resize and move the editor before closing it to remember the window placement.
 
-**Other desktop shortcuts** — Look for custom keyboard shortcuts in your desktop settings. On some desktops the path is **Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts**. Add a shortcut and choose a free combination. Put the full path to the launcher in double quotes, then a space and `--compare` for A/B or `--favorite 1` for the first favorite. You can use slots 1 through 6. Keep an A/B key set for comparison or **In-app shortcuts** on for favorites. Remove manually added shortcuts in Keyboard Settings.
+Click the **palette icon** beside the sun or moon at the upper right. Choose **System Default** or one of 22 included themes. Use the arrow keys and Enter to select a card. A check marks the saved choice. Choose **Done** or press Esc to close the picker.
 
-On Linux, the switcher moves behind the editor while you use **Themes**, browse for a folder or answer an editor prompt. It returns to the front when you close those windows.
+![Dark theme picker with System Default checked and a selection of light and dark previews](docs/screenshots/themes.png)
 
-The desktop controls window placement and whether the switcher stays above full-screen video. If it disappears, try windowed playback or select the switcher with **Alt+Tab**.
-
-![Full switcher with an A/B pair, three favorites and independent overrides](docs/screenshots/switcher.png)
-
-Choose **Compact mode** for a smaller window. Click **Full switcher** to change the pair or adjust **Opacity** from 20% to 100%. Both views share the same settings and have separate **Preset Global Override** and **Subtitle Global Override** checkboxes.
-
-![Compact switcher with the selected favorite marked by a check](docs/screenshots/compact.png)
-
-### TailShots
-
-Use a folder dedicated to Plezy screenshots. TailShots recognizes names such as `Plezy-0001 [0-12-34.567].png`. If your files have names like `mpv-shot0001.png`, add `screenshot-template=Plezy-%n [%wh-%wM-%wS.%wT]` to the presets you use in Conf Edit. Select **Use preset**, then try a new screenshot. On Linux, install the [Tailscale command-line tools](https://tailscale.com/docs/install/linux) before sending. Use **Browse…** to pick the actual folder if Plezy uses a relative path or folder shortcut.
-
-1. Enter the receiving device’s **Tailscale device** name. Choose a folder with **Browse…** or leave it blank to follow Plezy’s screenshot folder when the watcher starts. On Linux you can also type a path such as `~/Pictures/Plezy`. **Save settings** remembers the device and folder.
-2. Select **Dry run** and click **Start watching**. Take a new screenshot in Plezy. Look for **Would send** and the filename in the local log. A dry run leaves files on your PC and does not launch Plezy.
-3. Click **Stop watching**. To send new screenshots, clear **Dry run** and click **Start watching** again. This can open Plezy. Stop watching before changing the destination or folder.
-
-![TailShots with a sample device, Dry run selected and deletion off](docs/screenshots/tailshots.png)
-
-**Delete after sending** is off by default. Turning it on asks for confirmation. It permanently removes each unchanged local screenshot five seconds after a successful transfer, including when watching starts automatically. Leave it off to keep your copies. Changing this setting affects future transfers. A scheduled deletion can finish after you stop watching or close Companion.
-
-The watcher skips files present when it starts or regains folder access. It also skips reused filenames during the same watching session. It sends files one at a time with their original names. Closing Companion stops watching after any current transfer finishes.
-
-### Startup and appearance
-
-Companion remembers the main window’s size and position. Move and resize the window, then close it without minimizing or maximizing it first. On Linux, closing a maximized or full-screen window keeps the last saved size and position. If you disconnect a monitor, Companion adjusts the window to fit an available screen the next time it opens.
-
-The four checkboxes below **Launch Plezy** can start Plezy when Companion opens, open the switcher, minimize Companion or start TailShots when Plezy opens. Save the receiving device before enabling automatic watching. If you change the device or folder, save it again before automatic watching can start. **Dry run** lasts only for the current session. Leave automatic watching off while testing.
-
-**System Default** follows Windows app colors and accent or the Linux desktop’s GTK colors, fonts and text size. Without GTK support, Companion uses the colors and fonts supplied by Tk. Left-click the sun or moon to switch between light and dark for this session. **Right-click the sun or moon to restore System Default** immediately, even when the icon is dimmed. You can then left-click it again to switch modes.
-
-Open **Themes** and click a card, or use the arrow keys and Enter. A check marks your saved choice. **Done** or Esc closes the window. The 22 built-in themes have fixed light or dark modes. Right-clicking the icon replaces your saved theme with **System Default**, just like selecting it in **Themes**.
-
-![Theme picker showing System Default and several built-in palettes](docs/screenshots/themes.png)
-
-To update the theme collection yourself, keep a private copy of your file, replace `App/modern-color-schemes.json` with a compatible version 2 collection and restart Companion. Keep any custom collection separately when upgrading.
-
-Desktop high contrast temporarily takes priority. The switcher stays fully opaque when high contrast is on or the desktop reports that transparency is unavailable. Larger text can make scrollbars appear. Use Tab and Shift+Tab to move between controls. Inside the **mpv.conf** editor, use Ctrl+Tab or Ctrl+Shift+Tab to move out of the text box. The desktop manages the title bar. Linux uses a Tk folder browser.
+With a custom theme selected, click the sun or moon once to restore **System Default**. In System Default, click it to switch light or dark mode for this session. Selecting System Default again clears the temporary choice. High contrast takes priority, and the switcher stays opaque when transparency is unavailable.
 
 ### Where settings are saved
 
-On Windows press **Windows+R**, paste a folder path below and press Enter. Your settings stay with your Windows profile when you move the application. Set them up separately on each computer. Keep the files and screenshots of personal settings private.
+Keep these folders private. Plezy's `shared_preferences.json` holds player settings and presets. Companion's `changes.json` holds pending edits and local choices. Each computer keeps its own settings.
 
-| Folder | Contents |
-| --- | --- |
-| `%APPDATA%\com.edde746\Plezy` | Plezy’s `shared_preferences.json` includes current playback settings and presets. |
-| `%LOCALAPPDATA%\Plezy MPV Preset Editor` | `changes.json` holds queued edits, favorites, A/B choices, series settings, startup options, appearance, window position and TailShots settings. `previous-mpv-settings.json` keeps only the previous MPV fields. |
+| System | Plezy | Companion |
+| --- | --- | --- |
+| Windows | `%APPDATA%\com.edde746\Plezy` | `%LOCALAPPDATA%\Plezy MPV Preset Editor` |
+| Linux | `~/.local/share/com.edde746.plezy/` or `~/.local/share/plezy/` | A folder for each profile inside `~/.config/Plezy MPV Preset Editor/` |
 
-On Linux, open your file manager and enter a folder path below in the address bar. In many file managers, **Ctrl+L** selects the address bar. Each player profile has a separate Companion folder. Keep the folders private. Configured Linux data and configuration folders take precedence over these defaults.
-
-| Linux folder | Contents |
-| --- | --- |
-| `~/.local/share/com.edde746.plezy/` or the older `~/.local/share/plezy/` | Plezy’s settings, presets and local series information. Companion reads series information without changing the library. |
-| `~/.var/app/com.edde746.plezy/data/` | Flatpak’s separate Plezy folder. Access to live playback and screenshot locations depends on sandbox permissions. |
-| `~/.config/Plezy MPV Preset Editor/` | Each profile’s subfolder contains `changes.json` and, after saving player changes, `previous-mpv-settings.json`. |
-| `~/.local/share/jam-plezy-companion/` | Optional private Tk files. These are separate from your settings. |
+On Windows, press **Windows+R**, paste a folder path and press Enter. On Linux, press **Ctrl+H** in the file manager to show hidden folders. Flatpak keeps separate data under `~/.var/app/com.edde746.plezy/data/`. Custom Linux data and configuration locations take precedence.
 
 ## Troubleshooting
 
 | Problem | What to try |
 | --- | --- |
-| Linux setup cannot download Tk | Install `python3-tk` from your distribution, then repeat setup. The automatic download is designed for Linux systems that use Ubuntu 24.04 packages. System Tk takes priority when available. |
-| Linux menu entry does not open | Keep the launcher and App folder together. Repeat setup from the current folder. Confirm that XWayland is available in a Wayland session. |
-| The Windows launcher cannot find Python or a file | Extract the entire ZIP. Check that Windows can find your Python installation or uv. With standard Python, run `python -m tkinter` in PowerShell. A [demo window](https://docs.python.org/3/library/tkinter.html) confirms Tk is available. |
-| **JAM Plezy Companion is already open** | Press **Alt+Tab** or select Companion on the taskbar. If you are upgrading, close the running copy before starting the new one. |
-| Plezy’s preferences are missing | Open Plezy once under the same account, close it and reopen Companion. |
-| **Launch Plezy** cannot find the player | Open Plezy yourself if you installed it outside its usual folders. On Linux, you can also start Companion from Terminal with `JAM_PLEZY_EXECUTABLE="/full/path/to/Plezy.AppImage" "./JAM Plezy Companion.sh"`. Replace the example path with the actual launcher. Use the native Linux package if a sandbox blocks access. |
-| **Live switching setup pending** | Click **Launch Plezy** and confirm the restart when ready. If you manage your own `input-ipc-server` setting, resolve that conflict before enabling live switching. |
-| **Preset partially applied** | Check the options listed. Reopen the video for settings that cannot change during playback. Use Plezy’s controls for HDR and HDR tone mapping. On Linux, Plezy also manages video output and display color settings. |
-| A series is missing | Wait for the name in the playback bar. Check that live switching is on and the relevant override is off. Some videos have no matching local episode information. |
-| Changes conflict | Copy unsaved text and keep a private copy of both settings folders. Close Plezy and retry. **Reload** can discard the queue if you prefer Plezy’s saved version. Reopen Companion after another program changes its settings file. |
-| Settings cannot be read | Close both programs. Keep the damaged file for recovery. Restore a known-good copy of the affected file. If only `changes.json` is damaged, renaming it lets Companion start with fresh local choices. Keep the original for recovering queued edits. Never replace the full Plezy preferences with the MPV-only backup. |
-| TailShots skips a file | Start watching first. Look for a new name like `Episode [0-12-34.567].png`. JPG, JPEG, PNG, WebP, JXL and AVIF are supported. Files must finish saving. |
-| TailShots stops during deletion on Linux | Check the screenshot folder for a hidden `.tailshots-` recovery folder before removing anything. |
-| A transfer fails | Check the device name, Tailscale and Taildrop. Reported failures retry after 15 seconds. After a 60-second timeout the file stays on your PC. Check the receiver before sending it again manually. |
-| A theme is missing | Extract a fresh copy of the complete application. If the theme catalog is missing or invalid, System Default is used. Restoring the catalog and restarting restores the saved theme unless you chose another. |
+| Companion won't start | Extract the entire archive. Keep **App** beside the launcher. On Windows, run `python -m tkinter` to check for a Tk window. On Linux, install `python3-tk` and repeat setup. |
+| Plezy settings are missing | Open and close Plezy under the same account. Check the selected profile. If **Launch Plezy** cannot find your installation, open the player yourself. |
+| **Live switching setup pending** | Choose **Launch Plezy** and complete the restart. If you already manage `input-ipc-server`, resolve that conflict before turning on live switching. |
+| Subtitle controls are unavailable | Enable live switching, restart Plezy if prompted, then open a video. A recognized series is optional. Select a visible subtitle track in Plezy to see changes. |
+| **Preset partially applied** | Check the listed options. Reopen the video for changes that require a fresh start. Use Plezy's own controls for HDR. On Linux the player also manages video output and display colors. |
+| A show or a saved video choice is missing | Check the override switches. Plezy's local information may be incomplete. A different file, server or playback method can give the same movie a different identity. |
+| A panel is outside the window | Maximize the window or use its scrollbars. On the Subtitles divider press **End** to reset Scope. Larger desktop text can require extra space. |
+| A shortcut fails or the switcher disappears | Check the combination and video status. On Linux, check keyboard focus. Some desktops keep full-screen video above other windows. Try windowed playback. |
+| Changes conflict | Copy unsaved text and back up both settings folders. Close Plezy and retry. Use **Reload** only if you're ready to discard pending edits in favor of the saved settings. |
+| Settings cannot be read | Close both programs and keep the damaged files for recovery. Restore a known-good backup. If only `changes.json` is damaged, renaming it starts a fresh local profile. Keep the original for queued edits. The file `previous-mpv-settings.json` contains only MPV fields and cannot replace Plezy's full preferences. |
