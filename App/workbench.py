@@ -129,7 +129,7 @@ def menu_indicators(menu, app):
 def build_home(editor, page):
     editor.label(page, "Select Module", size=21, bold=True).pack(anchor="w", padx=36, pady=(30, 20))
     modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
-               ("Subtitles", "Set dialogue position and size for each show."))
+               ("Subtitles", "Set dialogue position and size for a video or show."))
     app, colors = editor.appearance, editor.colors
     for i, (name, description) in enumerate(modules):
         bg = colors.row_background(i)

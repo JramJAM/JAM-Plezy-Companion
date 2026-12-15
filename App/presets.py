@@ -6,7 +6,9 @@ import os
 import tempfile
 from datetime import datetime, timezone
 
-from settings_validation import LAUNCH_FLAGS, InvalidSetting, checked_json, validate_document, validate_local
+from settings_validation import (
+    LAUNCH_FLAGS, InvalidSetting, checked_json, valid_video_key, validate_document, validate_local,
+)
 
 
 ACTIVE = "mpv_config_text"
@@ -258,6 +260,10 @@ class Store:
         return self.local.get("subtitles", {})
 
     @property
+    def video_subtitles(self):
+        return self.local.get("video_subtitles", {})
+
+    @property
     def global_subtitles(self):
         return self.local.get("global_subtitles", {})
 
@@ -272,12 +278,20 @@ class Store:
         self._save_local({**self.local, "global_subtitles": override})
 
     def save_subtitles(self, show, settings):
-        entries = self.subtitles.copy()
+        self._save_subtitles("subtitles", show, settings)
+
+    def save_video_subtitles(self, key, settings):
+        if not valid_video_key(key):
+            raise OSError("Invalid video identifier.")
+        self._save_subtitles("video_subtitles", key, settings)
+
+    def _save_subtitles(self, section, key, settings):
+        entries = self.local.get(section, {}).copy()
         if settings is None:
-            entries.pop(show, None)
+            entries.pop(key, None)
         else:
-            entries[show] = {**entries.get(show, {}), **settings} if isinstance(settings, dict) else settings
-        self._save_local({**self.local, "subtitles": entries})
+            entries[key] = {**entries.get(key, {}), **settings} if isinstance(settings, dict) else settings
+        self._save_local({**self.local, section: entries})
 
     def configure_launch(self, option, enabled):
         if option not in LAUNCH_FLAGS:

@@ -43,7 +43,7 @@ class PlayerStub:
                     "time-pos": 12, "sub-text": self.cue, "video-params/w": 1920,
                     "options/deband": "no", "options/sub-scale": 1, "path": "",
                     "options/screenshot-directory": "~/Original", "options/screenshot-template": "shot-%n"}.get(key)
-        if key == "sub-ass-override":
+        if key == "file-local-options/sub-ass-override":
             self.cue = ""
         if key == "rejected":
             raise MpvError("fixture")
@@ -71,8 +71,8 @@ class LiveTests(unittest.TestCase):
             self.assertIn(("set", "deband", "yes"), stub.calls)
             stub.paused = True
             self.assertTrue(player.poll({42}, startup, desired, {}, {"position": "center", "size": 115})[3])
-            self.assertIn(("set", "sub-pos", "55"), stub.calls)
-            self.assertIn(("set", "sub-scale", "1.15"), stub.calls)
+            self.assertIn(("set_property", "file-local-options/sub-pos", 55), stub.calls)
+            self.assertIn(("set_property", "file-local-options/sub-scale", 1.15), stub.calls)
             self.assertIn(("seek", 12, "absolute+exact"), stub.calls)
             self.assertEqual(player.poll({42}, startup, startup)[0], ("live", ()))
             self.assertIn(("set_property", "deband", "no"), stub.calls)

@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 
 
 LAUNCH_FLAGS = ("auto_launch", "open_switcher", "minimize_editor")
@@ -59,6 +60,10 @@ def _subtitle(settings):
             and type(settings.get("size")) is int and 50 <= settings["size"] <= 250)
 
 
+def valid_video_key(key):
+    return isinstance(key, str) and re.fullmatch(r"[0-9a-f]{64}", key) is not None
+
+
 def _section(parent, name, *flags):
     section = parent.get(name, {})
     _require(isinstance(section, dict), name)
@@ -84,6 +89,10 @@ def validate_local(local):
         _require(valid_text(key) and key and valid_text(title), "show titles")
     for key, settings in _section(local, "subtitles").items():
         _require(valid_text(key) and key and _subtitle(settings), "subtitle settings")
+    for key, settings in _section(local, "video_subtitles").items():
+        # A video entry must never include a playback URL, title or file path.
+        _require(valid_video_key(key) and _subtitle(settings) and settings.keys() == {"position", "size"},
+                 "video subtitle settings")
     override = _section(local, "global_subtitles", "enabled")
     if override.get("enabled") or override.get("settings") is not None:
         _require(_subtitle(override.get("settings")), "the global subtitle override")

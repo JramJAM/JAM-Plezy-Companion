@@ -1,6 +1,7 @@
 """Match the current MPV resource to episode metadata in Plezy's local cache."""
 
 from contextlib import closing
+import hashlib
 import json
 import ntpath
 import posixpath
@@ -46,6 +47,73 @@ def media_locator(raw):
     if match := re.search(r"/videos/([\w-]+)/", path, re.I):
         return "item", match[1], url.hostname
     return None
+
+
+def _video_file(raw, path):
+    if raw.lower().startswith("file:"):
+        url = urlsplit(raw)
+        if "@" in url.netloc or ":" in url.netloc:
+            return None
+        raw = unquote(url.path, errors="strict")
+        if url.netloc.lower() == "localhost" and sys.platform == "win32":
+            path = _file_path(raw.lstrip("/"))
+    if not valid_text(path) or not raw or raw.endswith(("/", "\\")) or ntpath.basename(raw) in (".", ".."):
+        return None
+    if sys.platform.startswith("linux") and path.startswith("/"):
+        return path
+    # Ignore drive-relative paths, device names and bare network shares.
+    drive, tail = ntpath.splitdrive(path)
+    if not drive or not ntpath.isabs(path) or not ntpath.basename(tail) or drive.startswith("\\\\.\\"):
+        return None
+    return ntpath.normpath(path)
+
+
+def _video_stream(raw, kind, value):
+    url = urlsplit(raw)
+    host, port = url.hostname, url.port
+    if not host or port == 0 or url.netloc.endswith(":") or re.search(r"[\s\\]", host):
+        return None
+    path = unquote(url.path, errors="strict")
+    if not valid_text(path) or any(part in (".", "..") for part in path.split("/")):
+        return None
+    # A proxy can serve several libraries from different prefixes on one port.
+    # Never include userinfo, delivery filenames, tokens or session parameters.
+    routes = list(re.finditer(r"/(?:library/parts|transcode/universal|videos)/", path, re.I))
+    if len(routes) != 1 or path.endswith("/"):
+        return None
+    prefix = path[:routes[0].start()]
+    if kind == "part":
+        value = value.split("/")[3]
+    elif kind == "plex":
+        if len(parse_qs(url.query, keep_blank_values=True).get("path", [])) != 1:
+            return None
+    elif kind == "item":
+        # An ordinary /videos/folder/movie.mkv URL does not identify a
+        # Jellyfin or Emby item. Never share settings across such a folder.
+        if not re.fullmatch(r"/videos/[\w-]+/(?:stream(?:\.\w+)?|master\.m3u8|main\.m3u8)",
+                            path[len(prefix):], re.I):
+            return None
+        value = value.casefold()
+    port = port or (443 if url.scheme == "https" else 80)
+    return url.scheme, host, port, prefix, value
+
+
+def video_key(raw):
+    """Return an opaque key for a known video, or None for session-only playback."""
+    if not valid_text(raw) or not raw or raw != raw.strip() or any(c in raw for c in "\r\n\t"):
+        return None
+    try:
+        locator = media_locator(raw)
+        if not locator:
+            return None
+        kind, value, _ = locator
+        source = _video_file(raw, value) if kind == "file" else _video_stream(raw, kind, value)
+    except ValueError:
+        return None
+    if source is None:
+        return None
+    identity = json.dumps([kind, source], separators=(",", ":"))
+    return hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
 def _cache_object(raw):

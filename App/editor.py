@@ -65,6 +65,7 @@ class Editor:
         self.live_status = ("off", ())
         self.live_query = None
         self.playing_locator = self.playing_show = self.pending_show_choice = None
+        self.playing_video = self.temporary_subtitles = None
         self.preset_context = None
         self.pids = self.find_plezy()
         self.shortcut_video_active = False
@@ -363,40 +364,65 @@ class Editor:
 
         readout.bind("<Configure>", wrap_readout)
 
+    def subtitle_scope(self):
+        override = self.store.global_subtitles
+        if override.get("enabled"):
+            return "Global", None, override["settings"]
+        if self.pids and self.player.enabled(self.document["active"]):
+            if self.playing_show:
+                return "This show", self.playing_show, self.store.subtitles.get(self.playing_show[0])
+            video = self.playing_video
+            if video and video.key:
+                return "This video", video, self.store.video_subtitles.get(video.key)
+            if video:
+                temporary = self.temporary_subtitles
+                saved = temporary[1] if temporary and temporary[0] == video else None
+                return "This playback", video, saved
+        return None, None, None
+
     def refresh_subtitles(self):
-        show = self.playing_show if self.pids and self.player.enabled(self.document["active"]) else None
-        saved = self.store.subtitles.get(show[0]) if show else None
-        global_mode = self.store.global_subtitles.get("enabled", False)
+        context = self.subtitle_scope()
+        scope, source, saved = context
+        global_mode = scope == "Global"
         self.global_override.set(global_mode)
-        if global_mode:
-            saved = self.store.global_subtitles["settings"]
-        editable = global_mode or show
-        context = (global_mode, None if global_mode else show, saved)
         if self.subtitle_context != context:
             self.subtitle_context = context
             position = saved["position"] if saved else "bottom"
             self.subtitle_position.set({"center": "Middle", "top": "Top", "bottom": "Bottom"}[position])
             self.subtitle_size.configure(state="normal")
             self.subtitle_size.set(saved["size"] if saved else 100)
-            self.subtitle_save.configure(text="Apply globally" if global_mode else "Apply to this show",
-                                         state="normal" if editable else "disabled")
+            action = {"Global": "Apply globally", "This show": "Apply to this show",
+                      "This playback": "Apply for now"}.get(scope, "Apply to this video")
+            self.subtitle_save.configure(text=action, state="normal" if scope else "disabled")
             self.subtitle_reset.configure(state="normal" if saved and not global_mode else "disabled")
-            self.subtitle_position.configure(state="readonly" if editable else "disabled")
-            self.subtitle_size.configure(state="normal" if editable else "disabled")
-        if global_mode or show:
-            message = ("Global settings for all videos" if global_mode else
-                       show[1] + (" · Saved for this show" if saved else " · Using player settings"))
+            self.subtitle_position.configure(state="readonly" if scope else "disabled")
+            self.subtitle_size.configure(state="normal" if scope else "disabled")
+        if scope:
+            if global_mode:
+                message = "Global settings for all videos"
+            elif scope == "This show":
+                message = source[1] + (" · Saved for this show" if saved else " · Using player settings")
+            elif scope == "This video":
+                message = "This video · " + ("Saved" if saved else "Using player settings")
+            else:
+                message = "This playback only · " + ("Applied" if saved else "Using player settings")
             failures = [key for key in self.live_status[1] if key.startswith("sub-")]
             if failures:
                 message += " · Could not apply: " + ", ".join(failures)
         else:
-            message = ("Play a recognized episode in Plezy." if self.player.enabled(self.store.disk["active"])
+            message = ("Play a video in Plezy." if self.player.enabled(self.store.disk["active"])
                        else "Enable live switching in Conf Control to adjust subtitles during playback.")
         self.subtitle_status.configure(text=message)
-        self.subtitle_hint.configure(text=(
-            "Turn off Global Override to adjust subtitles for a recognized show." if global_mode else
-            "These settings apply to every episode of this show." if show else
-            "Turn on Global Override to adjust subtitles for all videos."))
+        hint = {
+            "Global": "Turn off Global Override to use individual video or show settings.",
+            "This show": "These settings apply to every episode of this show.",
+            "This video": "Companion will remember these settings for this video only.",
+            "This playback": "Companion cannot identify this video. Changes last only for this playback.",
+            None: "Leave Global Override off to adjust just the current video or show.",
+        }[scope]
+        if scope:
+            hint += "\n\nSelect a subtitle track in Plezy to see changes."
+        self.subtitle_hint.configure(text=hint)
 
     def subtitle_controls(self):
         positions = {"Middle": "center", "Bottom": "bottom", "Top": "top"}
@@ -455,22 +481,26 @@ class Editor:
         self.checks[kind] = task, self.root.after(35, finish)
 
     def save_subtitles(self, reset=False):
-        global_mode = self.store.global_subtitles.get("enabled", False)
-        show, source = self.playing_show, self.playing_locator
+        context = self.subtitle_scope()
+        scope, source, _ = context
+        locator = self.playing_locator
+        expected = locator if scope == "This show" else source
         settings = self.subtitle_controls()
-        previous = self.store.subtitles.get(show[0]) if show else None
 
-        def save(locator):
+        def save(current):
             try:
-                if global_mode:
+                if scope == "Global":
                     self.store.configure_global_subtitles(True, settings)
-                elif (show and show == self.playing_show and source and source == locator
-                      and previous == self.store.subtitles.get(show[0])
-                      and not self.store.global_subtitles.get("enabled")):
-                    self.store.save_subtitles(show[0], None if reset else settings)
-                else:
-                    self.error = "Playback changed. Check the current show and apply subtitles again."
+                elif not current or context != self.subtitle_scope() or current != expected:
+                    self.error = "Playback changed. Check the current video and apply subtitles again."
+                    self.update_status()
                     return
+                elif scope == "This show":
+                    self.store.save_subtitles(source[0], None if reset else settings)
+                elif scope == "This video":
+                    self.store.save_video_subtitles(source.key, None if reset else settings)
+                else:
+                    self.temporary_subtitles = None if reset else (source, settings)
             except OSError as error:
                 messagebox.showerror("Could not save subtitles", str(error), parent=self.root)
                 return
@@ -478,10 +508,12 @@ class Editor:
             self.poll_live()
             self.refresh_subtitles()
 
-        if global_mode:
+        if scope == "Global":
             save(None)
-        else:
+        elif scope == "This show":
             self.check_playback("subtitles", self.player.current_locator, save)
+        elif scope:
+            self.check_playback("subtitles", self.player.current_playback, save)
 
     def build_deband(self, parent):
         c = self.colors
@@ -1092,23 +1124,28 @@ class Editor:
     def poll_live(self):
         override = self.store.global_subtitles
         global_settings = override.get("settings") if override.get("enabled") else None
-        query = (frozenset(self.pids), self.store.disk["active"], self.document["active"], self.store.subtitles, global_settings)
+        query = (frozenset(self.pids), self.store.disk["active"], self.document["active"], self.store.subtitles,
+                 global_settings, self.store.video_subtitles, self.temporary_subtitles)
         if query != self.live_query:
             self.live_status = ("applying", ())
         if self.live_task is not None and self.live_task.done():
             task, self.live_task = self.live_task, None
             if query == self.live_query:
                 try:
-                    self.live_status, locator, show, active = task.result()
+                    self.live_status, locator, show, active, video = task.result()
                 except Exception:
-                    self.live_status, locator, show, active = ("waiting", ()), None, None, False
+                    self.live_status, locator, show, active, video = ("waiting", ()), None, None, False, None
                     self.error = "Playback could not be checked. Reload to retry."
+                if video != self.playing_video:
+                    self.temporary_subtitles = None
+                    self.playing_video = video
                 if active != self.shortcut_video_active:
                     self.shortcut_video_active = active
                     self.sync_shortcuts()
                 self.observe_show(locator if active else None, show if active else None)
         if self.live_task is None:
-            self.live_query = (query[0], query[1], self.document["active"], self.store.subtitles, global_settings)
+            self.live_query = (query[0], query[1], self.document["active"], self.store.subtitles,
+                               global_settings, self.store.video_subtitles, self.temporary_subtitles)
             self.live_task = self.pool.submit(self.player.poll, *self.live_query)
 
     def observe_show(self, locator, show):
@@ -1216,11 +1253,9 @@ class Editor:
                 source = "Default"
             else:
                 source = "Current selection"
-            override = self.store.global_subtitles
-            subs = override.get("settings") if override.get("enabled") else self.store.subtitles.get(key)
+            origin, _, subs = self.subtitle_scope()
             subtitle_line = "Subtitles · Player settings"
             if subs:
-                origin = "Global" if override.get("enabled") else "This show"
                 subtitle_line = f"Subtitles · {subtitle_description(subs)} ({origin})"
             elif any(k.startswith("sub-") for k in option_lines(self.document["active"])):
                 subtitle_line = "Subtitles · Player settings + preset options"

@@ -2,12 +2,15 @@
 from pathlib import Path
 import sys
 import tempfile
+import time
 import tkinter as tk
 from tkinter import ttk
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
 from editor import Editor
+from live import Playback
 from presets import Store
 
 
@@ -24,6 +27,83 @@ class ModuleTests(unittest.TestCase):
         self.addCleanup(self.editor.pool.shutdown)
         self.addCleanup(self.editor.close)
         self.root.update()
+
+    def open_video(self, playback):
+        editor = self.editor
+        # Keep the fixture's normal closed-player poll from replacing the simulated video.
+        self.root.after_cancel(editor.tick_job)
+        editor.tick_job = None
+        editor.pids = {42}
+        self.store.disk["active"] = editor.document["active"] = editor.player.line
+        editor.playing_video = playback
+        editor.shortcut_video_active = True
+        editor.open_page("Subtitles")
+        editor.refresh_subtitles()
+        self.root.deiconify()
+        self.root.update()
+        self.assertFalse(editor.global_override.get())
+        self.assertTrue(editor.subtitle_save.instate(["!disabled"]))
+
+    def click(self, button):
+        self.assertTrue(button.winfo_ismapped())
+        x, y = button.winfo_width() // 2, button.winfo_height() // 2
+        button.event_generate("<ButtonPress-1>", x=x, y=y)
+        button.event_generate("<ButtonRelease-1>", x=x, y=y)
+        self.root.update()
+
+    def submit_subtitles(self, button, playback):
+        editor = self.editor
+        with patch.object(editor, "poll_live"), patch.object(
+                editor.player, "current_playback", return_value=playback) as check:
+            self.click(button)
+            deadline = time.monotonic() + 4
+            while editor.checks and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(.01)
+            self.assertFalse(editor.checks)
+            check.assert_called_once_with({42})
+
+    def test_movie_position_click_size_drag_and_reset(self):
+        editor = self.editor
+        movie = Playback("a" * 64, "token")
+        self.open_video(movie)
+        self.click(editor.subtitle_position.buttons[1])
+        scale = editor.subtitle_size
+        x, y = scale.coords()
+        target, _ = scale.coords(135)
+        scale.event_generate("<ButtonPress-1>", x=x, y=y)
+        scale.event_generate("<B1-Motion>", x=target, y=y)
+        scale.event_generate("<ButtonRelease-1>", x=target, y=y)
+        self.root.update()
+        settings = {"position": "center", "size": 135}
+        self.assertEqual(editor.subtitle_controls(), settings)
+        self.submit_subtitles(editor.subtitle_save, movie)
+        self.assertEqual(self.store.video_subtitles, {movie.key: settings})
+        self.assertEqual(self.store.subtitles, {})
+        self.assertEqual(self.store.global_subtitles, {})
+        self.submit_subtitles(editor.subtitle_reset, movie)
+        self.assertEqual(self.store.video_subtitles, {})
+        self.assertEqual(editor.subtitle_controls(), {"position": "bottom", "size": 100})
+
+    def test_temporary_video_never_writes_a_profile_override(self):
+        editor = self.editor
+        temporary = Playback(None, "token")
+        self.open_video(temporary)
+        self.click(editor.subtitle_position.buttons[2])
+        self.submit_subtitles(editor.subtitle_save, temporary)
+        self.assertTrue(editor.subtitle_reset.instate(["!disabled"]))
+        self.assertEqual(editor.subtitle_controls()["position"], "top")
+        self.assertFalse(self.store.journal.exists())
+        self.submit_subtitles(editor.subtitle_reset, temporary)
+        self.assertEqual(editor.subtitle_controls()["position"], "bottom")
+        self.assertFalse(self.store.journal.exists())
+
+    def test_changed_movie_rejects_pending_apply(self):
+        self.open_video(Playback("a" * 64, "original"))
+        self.click(self.editor.subtitle_position.buttons[2])
+        self.submit_subtitles(self.editor.subtitle_save, Playback("b" * 64, "next"))
+        self.assertTrue(self.editor.error)
+        self.assertFalse(self.store.journal.exists())
 
     def test_position_buttons_and_scope(self):
         editor = self.editor

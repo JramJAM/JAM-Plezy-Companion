@@ -225,6 +225,66 @@ class PreferenceTests(unittest.TestCase):
             self.assertEqual(store.show_row("show", [preset]), 0)
             self.assertEqual(store.subtitles["show"], saved)
 
+    def test_video_subtitles_round_trip_independently_of_older_settings_and_queue(self):
+        first, second = "ab" * 32, "57" * 32
+        saved = {"position": "top", "size": 90}
+        self.journal.write_bytes(json_bytes({
+            "subtitles": {"show": saved}, "global_subtitles": {"enabled": True, "settings": saved},
+            "additional": {"choice": 12},
+        }))
+        self.running = True
+        store = self.queue()
+        pending = store.pending
+        self.assertEqual(store.video_subtitles, {})
+        store.save_video_subtitles(first, saved)
+        store.save_video_subtitles(second, {"position": "bottom", "size": 50})
+        store.save_video_subtitles(first, {"size": 250})
+        store = self.load()
+        self.assertEqual(store.video_subtitles[first], {"position": "top", "size": 250})
+        store.save_video_subtitles(first, None)
+        store = self.load()
+        self.assertEqual(store.video_subtitles, {second: {"position": "bottom", "size": 50}})
+        self.assertNotIn(first, self.journal.read_text(encoding="utf-8"))
+        self.assertEqual(store.pending, pending)
+        self.assertEqual(self.prefs.read_bytes(), b"{}")
+        self.running = False
+        self.assertTrue(store.flush())
+        self.assertEqual(json.loads(self.prefs.read_bytes()), {ACTIVE: "fixture=1"})
+        store = self.load()
+        self.assertIn(second, store.video_subtitles)
+        store.save_video_subtitles(second, None)
+        store = self.load()
+        self.assertEqual(store.video_subtitles, {})
+        self.assertEqual(store.subtitles, {"show": saved})
+        self.assertEqual(store.global_subtitles, {"enabled": True, "settings": saved})
+        self.assertEqual(store.local["additional"], {"choice": 12})
+
+    def test_video_subtitles_reject_raw_identifiers_and_invalid_settings(self):
+        key = "a" * 64
+        locator = "https://demo.invalid/videos/example/stream"
+        settings = {"position": "center", "size": 120}
+        store = self.queue()
+        original = self.journal.read_bytes()
+        for invalid in (locator, "movie.mp4", key.upper(), key[:-1], key + "\n", "g" * 64, None):
+            with self.subTest(key=invalid):
+                with self.assertRaises(OSError) as error:
+                    store.save_video_subtitles(invalid, settings)
+                self.assertNotIn(locator, str(error.exception))
+        for invalid in ({"position": "center"}, dict(settings, size=251), dict(settings, size=False),
+                        dict(settings, position="left"), dict(settings, path=locator)):
+            with self.subTest(settings=invalid), self.assertRaises(OSError):
+                store.save_video_subtitles(key, invalid)
+        self.assertEqual(store.video_subtitles, {})
+        self.assertEqual(self.journal.read_bytes(), original)
+
+        for entries in ({locator: settings}, {key: dict(settings, title=locator)}, {key: []}, []):
+            raw = json_bytes({"video_subtitles": entries})
+            self.journal.write_bytes(raw)
+            with self.assertRaises(ValueError) as error:
+                self.load()
+            self.assertNotIn(locator, str(error.exception))
+            self.assertEqual(self.journal.read_bytes(), raw)
+
     def test_configuration_files_cannot_alias_each_other(self):
         for journal in (self.prefs, self.directory / "previous-mpv-settings.json"):
             with self.assertRaises(ValueError):
