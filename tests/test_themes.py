@@ -194,6 +194,58 @@ class ThemeTests(unittest.TestCase):
             root.update()
             self.assertLessEqual(tree.winfo_reqwidth(), initial)
 
+    def test_palette_name_hint_keyboard_and_click(self):
+        with self.running_editor() as editor:
+            root, button = editor.root, editor.theme_button
+            self.assertEqual(button["text"], "Themes")
+            self.assertEqual(str(button["compound"]), "image")
+            self.assertEqual(button.tk_focusNext(), editor.mode_button)
+            self.assertEqual(button.tooltip["text"], "Themes")
+            button.event_generate("<Enter>")
+            root.update()
+            self.assertTrue(button.tooltip.winfo_ismapped())
+            button.event_generate("<Leave>")
+            self.assertFalse(button.tooltip.winfo_ismapped())
+            for key in ("Return", "space", None):
+                with self.subTest(key=key):
+                    editor.mode_button.focus_force()
+                    root.update()
+                    button.focus_force()
+                    root.update()
+                    self.assertTrue(button.tooltip.winfo_ismapped())
+                    if key:
+                        button.event_generate(f"<{key}>")
+                    else:
+                        x, y = button.winfo_width() // 2, button.winfo_height() // 2
+                        button.event_generate("<ButtonPress-1>", x=x, y=y)
+                        button.event_generate("<ButtonRelease-1>", x=x, y=y)
+                    root.update()
+                    self.assertFalse(button.tooltip.winfo_ismapped())
+                    self.assertEqual(list(editor.theme_picker.cards), [None, *editor.appearance.themes])
+                    editor.theme_picker.close()
+                    root.update()
+            self.assertFalse(self.journal.exists())
+
+    def test_palette_tracks_scale_and_contrast(self):
+        with self.running_editor() as editor:
+            button = editor.theme_button
+            size = 0
+            for scale in (100, 150, 225):
+                self.windows.return_value = replace(self.system, scale=scale, high_contrast=scale == 150)
+                editor.apply_appearance()
+                editor.root.update()
+                c = editor.colors
+                self.assertGreater(button.icons[0].width(), size)
+                size = button.icons[0].width()
+                self.assertGreaterEqual(button.winfo_width(), size)
+                self.assertGreaterEqual(button.winfo_height(), size)
+                for image, ink, background in zip(button.icons[::2],
+                                                  (c.sidebar_text, c.sidebar_disabled, c.pressed_text, c.selected),
+                                                  (c.sidebar, c.sidebar, c.pressed, c.select)):
+                    self.assertEqual(image.get(size // 2, size // 2), channels(ink))
+                    self.assertEqual(image.get(0, 0), channels(background))
+                    self.assertEqual(image.get(round(size * .225), size // 2), channels(background))
+
     def test_missing_invalid_and_replaced_catalog(self):
         sample = json.loads(BUNDLE.read_bytes())["themes"][0]
         bundle = self.prefs.with_name("catalog.json")

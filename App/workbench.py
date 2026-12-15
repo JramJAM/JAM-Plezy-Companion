@@ -1,8 +1,9 @@
 """Shared layout and navigation for the Companion workbench."""
+from math import hypot
 import tkinter as tk
 from tkinter import ttk
 
-from appearance import contrast
+from appearance import blend, contrast
 from desktop import WINDOWS
 
 
@@ -56,10 +57,11 @@ def build_toolbar(editor, options):
         mark = app.make(tk.Frame, nav, height=3, bg=c.sidebar)
         mark.grid(row=1, column=column, sticky="ew", padx=4)
         editor.tab_marks[name] = mark
-    editor.theme_button = ttk.Button(nav, text="Themes", style="Flat.TButton", command=editor.open_themes)
+    editor.theme_button = ttk.Button(nav, name="themes", text="Themes", compound="image", takefocus=True,
+                                     style="Flat.TButton", command=editor.open_themes)
     editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=5)
     icon(editor.navigation["Select Module"], app, "home", navigation=True)
-    icon(editor.theme_button, app, "themes", navigation=True)
+    palette_button(editor.theme_button, app)
     editor.mode_button = ttk.Button(nav, name="switch_mode", style="Mode.Flat.TButton", width=2,
                                     command=editor.toggle_mode)
     editor.mode_button.grid(row=0, column=len(editor.pages) + 2)
@@ -173,6 +175,70 @@ def draw_icon(canvas, index, app):
     draw()
 
 
+def palette_button(button, app):
+    # Keep the button's name even when only its image is visible.
+    hint = app.make(tk.Label, app.root, text=button["text"], font=app.typeface(),
+                    bg=app.colors.sidebar, fg=app.colors.sidebar_text, padx=6, pady=3,
+                    highlightthickness=1, highlightbackground=app.colors.sidebar_focus)
+    button.tooltip = hint
+
+    def show(event):
+        # Use the flexible gap beside the icon when there is room.
+        gap = button.master.grid_bbox(button.grid_info()["column"] - 1, 0)[2]
+        if gap >= hint.winfo_reqwidth() + 6:
+            hint.place(in_=button, rely=.5, x=-5, anchor="e")
+        else:
+            hint.place(in_=button, relx=.5, rely=1, y=3, anchor="n")
+        hint.lift()
+
+    def activate(event):
+        hint.place_forget()
+        button.invoke()
+        return "break"
+
+    for event in ("<Enter>", "<FocusIn>"):
+        button.bind(event, show)
+    for event in ("<Leave>", "<FocusOut>", "<ButtonRelease-1>", "<Escape>", "<space>"):
+        button.bind(event, lambda _: hint.place_forget())
+    hint.bind("<Enter>", lambda _: hint.place_forget())
+    button.bind("<Return>", activate)
+
+    def refresh(event=None):
+        c = app.colors
+        size = max(18, round(app.typeface().metrics("linespace") * 1.2))
+        mask = palette_mask(size)
+
+        def render(ink, background):
+            shades = [blend(background, ink, i / 16) for i in range(17)]
+            image = tk.PhotoImage(master=button, width=size, height=size)
+            image.put(" ".join("{" + " ".join(shades[i] for i in row) + "}" for row in mask))
+            return image
+
+        button.icons = (render(c.sidebar_text, c.sidebar), "disabled", render(c.sidebar_disabled, c.sidebar),
+                        "pressed", render(c.pressed_text, c.pressed), "active", render(c.selected, c.select))
+        button.configure(image=button.icons)
+
+    app.root.bind("<<AppearanceChanged>>", refresh, add="+")
+    refresh()
+
+
+def palette_mask(size):
+    """Antialias the rounded palette, thumb cutout and four paint wells at the current text size."""
+    scale = size / 20
+    wells = ((4.5, 10.5), (6.6, 5.8), (11.8, 4.8), (15.5, 8.5))
+
+    def coverage(x, y):
+        edge = 9.25 - hypot(x - 10, y - 10)
+        thumb = hypot(x - 14, y - 14.6) - 3.8
+        # Round the two corners where the thumb cutout meets the rim.
+        distance = min(edge, thumb) - max(0, 4 - abs(edge - thumb)) ** 2 / 16
+        for cx, cy in wells:
+            distance = min(distance, hypot(x - cx, y - cy) - 1.65)
+        return round(16 * min(1, max(0, .5 + scale * distance)))
+
+    return [[coverage((x + .5) / scale, (y + .5) / scale) for x in range(size)] for y in range(size)]
+
+
 # Small line icons in a 16-unit grid. Text remains the accessible control name.
 PATHS = {
     "home": ((1, 8, 8, 1, 15, 8), (3, 6, 3, 14, 6, 14, 6, 10, 10, 10, 10, 14, 13, 14, 13, 6)),
@@ -181,7 +247,6 @@ PATHS = {
     "copy": ((6, 1, 14, 1, 14, 11, 6, 11, 6, 1), (3, 5, 2, 5, 2, 15, 10, 15, 10, 14)),
     "star": ((8, 1, 10, 6, 15, 6, 11, 9, 12, 14, 8, 11, 4, 14, 5, 9, 1, 6, 6, 6, 8, 1),),
     "delete": ((2, 4, 14, 4), (4, 4, 5, 14, 11, 14, 12, 4), (6, 4, 6, 1, 10, 1, 10, 4), (8, 7, 8, 11)),
-    "themes": ((1, 4, 15, 4), (1, 8, 15, 8), (1, 12, 15, 12), (6, 2, 6, 6), (11, 6, 11, 10), (4, 10, 4, 14)),
 }
 
 
