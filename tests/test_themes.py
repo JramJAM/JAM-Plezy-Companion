@@ -85,6 +85,43 @@ class ThemeTests(unittest.TestCase):
                     self.assertGreaterEqual(contrast(getattr(colors, surface), getattr(colors, ink)), 3,
                                             (surface, ink))
 
+    def test_blank_preset_to_current_configuration_with_large_text(self):
+        for scale in (150, 225):
+            self.windows.return_value = self.system
+            with self.subTest(scale=scale), self.running_editor() as editor:
+                root = editor.root
+                hint = next(w for w in editor.apply_button.master.winfo_children() if isinstance(w, tk.Label))
+                changes = []
+
+                def guard_resize(event):
+                    changes.append(event.width)
+                    if len(changes) == 50:
+                        # Break a resize loop even if Tk never gets to its timers.
+                        hint.unbind("<Configure>")
+
+                hint.bind("<Configure>", guard_resize, add="+")
+                root.geometry("590x390")
+                self.windows.return_value = replace(self.system, scale=scale)
+                editor.apply_appearance()
+                editor.open_page("Conf Control")
+                root.update()
+                editor.add()
+                root.update()
+                self.assertEqual(editor.row, "new")
+                self.assertFalse(editor.dirty())
+                editor.preset_tree.selection_set("current")
+                root.update()
+                self.assertEqual(editor.row, "current")
+                for size in ("590x390", "1200x710", "590x390"):
+                    root.geometry(size)
+                    root.update()
+                    self.assertLess(len(changes), 50, "Layout did not settle")
+                    self.assertTrue(editor.apply_button.winfo_ismapped())
+                    self.assertTrue(editor.save_button.winfo_ismapped())
+                    self.assertTrue(hint.winfo_ismapped())
+                    self.assertLessEqual(int(hint["wraplength"]), hint.winfo_width())
+                    self.assertGreaterEqual(hint.winfo_height(), hint.winfo_reqheight())
+
     def test_small_windows_and_large_text_keep_controls_reachable(self):
         with self.running_editor() as editor:
             root = editor.root

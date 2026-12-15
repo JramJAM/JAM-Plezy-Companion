@@ -236,9 +236,11 @@ class Editor:
         self.save_button = ttk.Button(actions, text="Save preset", command=self.save)
         self.save_button.pack(side="right", padx=(6, 8))
         hint = self.label(actions, "Use option=value and # for comments.", bg=c.panel, color=c.muted, size=9)
-        hint.configure(wraplength=160, justify="left")
+        # Reserve a stable width in characters. Let wrapping change the height
+        # without feeding the wrapped line width back into the editor layout.
+        hint.configure(width=16, wraplength=160, justify="left")
         hint.pack(side="left", fill="x", expand=True)
-        hint.bind("<Configure>", lambda event: hint.configure(wraplength=max(150, event.width - 6)))
+        hint.bind("<Configure>", lambda event: hint.configure(wraplength=max(1, event.width - 6)))
         self.build_inspector(self.inspector)
         self.stacked = None
         self.viewport.shell.bind("<Configure>", self.arrange_panes, add="+")
