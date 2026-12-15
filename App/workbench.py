@@ -129,8 +129,7 @@ def menu_indicators(menu, app):
 def build_home(editor, page):
     editor.label(page, "Select Module", size=21, bold=True).pack(anchor="w", padx=36, pady=(30, 20))
     modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
-               ("Subtitles", "Set dialogue position and size for each show."),
-               ("TailShots", "Send Plezy screenshots to a Tailscale device."))
+               ("Subtitles", "Set dialogue position and size for each show."))
     app, colors = editor.appearance, editor.colors
     for i, (name, description) in enumerate(modules):
         bg = colors.row_background(i)
@@ -166,13 +165,9 @@ def draw_icon(canvas, index, app):
             for x, y in ((16, 12), (33, 24), (21, 36)):
                 canvas.create_line(4, y, 44, y, width=stroke, fill=ink)
                 canvas.create_oval(x - 4, y - 4, x + 4, y + 4, fill=canvas["bg"], outline=ink, width=stroke)
-        elif index == 1:
+        else:
             canvas.create_rectangle(3, 9, 45, 39, width=stroke, outline=ink)
             canvas.create_text(24, 24, text="CC", font=app.typeface(13, bold=True), fill=ink)
-        else:
-            canvas.create_rectangle(4, 7, 44, 41, width=stroke, outline=ink)
-            canvas.create_oval(11, 13, 17, 19, width=stroke, outline=ink)
-            canvas.create_line(4, 35, 15, 25, 22, 31, 33, 20, 44, 31, width=stroke, fill=ink)
         canvas.scale("all", 0, 0, size / 48, size / 48)
     app.root.bind("<<AppearanceChanged>>", draw, add="+")
     draw()

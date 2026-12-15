@@ -41,7 +41,8 @@ class PlayerStub:
         if op == "get_property":
             return {"idle-active": self.idle, "pause": self.paused, "eof-reached": False,
                     "time-pos": 12, "sub-text": self.cue, "video-params/w": 1920,
-                    "options/deband": "no", "options/sub-scale": 1, "path": ""}.get(key)
+                    "options/deband": "no", "options/sub-scale": 1, "path": "",
+                    "options/screenshot-directory": "~/Original", "options/screenshot-template": "shot-%n"}.get(key)
         if key == "sub-ass-override":
             self.cue = ""
         if key == "rejected":
@@ -77,6 +78,19 @@ class LiveTests(unittest.TestCase):
             self.assertIn(("set_property", "deband", "no"), stub.calls)
             self.assertEqual(player.poll(set(), startup, desired)[0], ("off", ()))
             self.assertTrue(stub.closed)
+
+    def test_native_screenshot_options_still_apply_and_restore(self):
+        player = LivePlayer(Path("synthetic.json"))
+        stub = PlayerStub()
+        startup = player.decorate("", True)
+        desired = player.decorate("screenshot-dir=~/Pictures\nscreenshot-template=Frame-%n", True)
+        with patch("live.Pipe", return_value=stub):
+            self.assertEqual(player.poll({42}, startup, desired)[0], ("live", ()))
+            self.assertIn(("set", "screenshot-directory", "~/Pictures"), stub.calls)
+            self.assertIn(("set", "screenshot-template", "Frame-%n"), stub.calls)
+            self.assertEqual(player.poll({42}, startup, startup)[0], ("live", ()))
+            self.assertIn(("set_property", "screenshot-directory", "~/Original"), stub.calls)
+            self.assertIn(("set_property", "screenshot-template", "shot-%n"), stub.calls)
 
     def test_preserve_external_ipc_and_report_unsupported_options(self):
         player = LivePlayer(Path("synthetic.json"))
@@ -320,13 +334,12 @@ class EditorTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux modal windows")
     def test_player_start_waits_to_change_windows_during_a_dialog(self):
         e = self.editor
-        for key in ("open_switcher", "minimize_editor", "start_tailshots"):
+        for key in ("open_switcher", "minimize_editor"):
             e.store.configure_launch(key, True)
         dialog = tk.Toplevel(self.root)
         self.root.update()
         dialog.grab_set()
         with patch.object(e, "find_plezy", return_value={42}), patch.object(e, "poll_live"), \
-                patch.object(e.screenshots, "start_watching") as watch, \
                 patch.object(e, "open_switcher") as show, patch.object(self.root, "iconify") as minimize:
             for _ in range(2):
                 self.root.after_cancel(e.tick_job)
@@ -337,7 +350,6 @@ class EditorTests(unittest.TestCase):
             for _ in range(2):
                 self.root.after_cancel(e.tick_job)
                 e.tick()
-            watch.assert_called_once_with(automatic=True)
             show.assert_called_once()
             minimize.assert_called_once()
 
@@ -375,5 +387,10 @@ class EditorTests(unittest.TestCase):
             self.assertGreaterEqual(self.root.winfo_x(), 0)
             self.assertLessEqual(self.root.winfo_width() + self.root.winfo_x(), 800)
             self.assertLessEqual(self.root.winfo_height() + self.root.winfo_y(), 600)
+            view = e.viewport
+            self.assertEqual(view.horizontal.winfo_ismapped(),
+                             view.body.winfo_reqwidth() > view.canvas.winfo_width())
+            self.root.geometry("550x390")
+            self.root.update()
             self.assertTrue(e.viewport.horizontal.winfo_ismapped())
             self.assertTrue(e.viewport.vertical.winfo_ismapped())

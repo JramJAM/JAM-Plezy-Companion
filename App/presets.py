@@ -6,7 +6,7 @@ import os
 import tempfile
 from datetime import datetime, timezone
 
-from settings_validation import InvalidSetting, checked_json, validate_document, validate_local
+from settings_validation import LAUNCH_FLAGS, InvalidSetting, checked_json, validate_document, validate_local
 
 
 ACTIVE = "mpv_config_text"
@@ -250,7 +250,8 @@ class Store:
 
     @property
     def launch_options(self):
-        return self.local.get("launch_options", {})
+        options = self.local.get("launch_options", {})
+        return {flag: options[flag] for flag in LAUNCH_FLAGS if flag in options}
 
     @property
     def subtitles(self):
@@ -278,15 +279,12 @@ class Store:
             entries[show] = {**entries.get(show, {}), **settings} if isinstance(settings, dict) else settings
         self._save_local({**self.local, "subtitles": entries})
 
-    def configure_screenshots(self, host, folder):
-        self._save_local({**self.local, "screenshots": {**self.local.get("screenshots", {}), "host": host, "folder": folder}})
-
-    def configure_screenshot_deletion(self, enabled):
-        settings = {**self.local.get("screenshots", {}), "delete_after_sending": enabled}
-        self._save_local({**self.local, "screenshots": settings})
-
     def configure_launch(self, option, enabled):
-        self._save_local({**self.local, "launch_options": {**self.launch_options, option: enabled}})
+        if option not in LAUNCH_FLAGS:
+            raise OSError("Unknown startup option.")
+        # Keep unknown fields from other versions without activating them.
+        options = {**self.local.get("launch_options", {}), option: enabled}
+        self._save_local({**self.local, "launch_options": options})
 
     def favorite_rows(self, presets):
         """Resolve favorite slots to saved presets."""

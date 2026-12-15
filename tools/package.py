@@ -19,16 +19,16 @@ NAME = "JAM Plezy Companion"
 LAUNCHER = NAME + ".cmd"
 COMMON = (
     "desktop.py", "modern-color-schemes.json",
-    "appearance.py", "config_view.py", "workbench.py", "subtitles.py", "editor.py", "live.py", "presets.py", "screenshots.py",
+    "appearance.py", "config_view.py", "workbench.py", "subtitles.py", "editor.py", "live.py", "presets.py",
     "settings_validation.py", "show_library.py", "shows.py", "switcher.py",
     "theme_dialogs.py", "theme_library.py", "theme_picker.py", "viewport.py",
 )
 RUNTIME = COMMON + (
-    "windows.py", "windows_appearance.py", "TailShotsDeletion.cs", "Watch-PlezyScreenshots.ps1",
+    "windows.py", "windows_appearance.py",
 )
 LINUX = COMMON + (
     "linux_appearance.py", "linux_desktop.py", "linux_player.py", "linux_start.py",
-    "linux_shortcuts.py", "linux_tailshots.py", "jam-plezy-companion.svg",
+    "linux_shortcuts.py", "jam-plezy-companion.svg",
 )
 
 
@@ -48,7 +48,7 @@ def collect(tree, linux=False):
                 raise ValueError("Unexpected private or binary content in the distribution.")
             if path.endswith(".py"):
                 compile(text, path, "exec")
-            if path.endswith((".cmd", ".ps1", ".cs")):
+            if path.endswith(".cmd"):
                 data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         return data
 

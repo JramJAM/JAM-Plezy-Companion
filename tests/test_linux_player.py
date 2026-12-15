@@ -78,13 +78,6 @@ class LinuxPlayerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "launcher"):
                 player.discover()
 
-    def test_only_matching_profile_can_auto_start_watching(self):
-        self.profile(self.data)
-        native = player.discover()[2]
-        self.assertTrue(native.matches_profile({os.getpid()}))
-        for other in (player._flatpak_data(), self.base / "other"):
-            self.assertFalse(player.Player((), other).matches_profile({os.getpid()}))
-
     def test_native_process_and_safe_cooperative_restart(self):
         # A private executable called plezy simulates the native process.
         sleeper = self.base / "plezy"

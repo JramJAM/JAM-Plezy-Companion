@@ -18,7 +18,7 @@ def preview(parent, width, colors, swatches):
 
     block(0, 0, 1, .80, colors.strong)
     block(.008, .015, .992, .125, colors.sidebar)
-    for x in (.035, .17, .305, .44, .575):
+    for x in (.035, .17, .305, .44):
         block(x, .055, x + .095, .08, colors.sidebar_text)
     block(.155, .095, .28, .125, colors.sidebar_focus)
     block(.008, .14, .992, .785, colors.panel)

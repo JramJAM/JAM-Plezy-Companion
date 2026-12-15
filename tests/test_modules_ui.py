@@ -1,8 +1,9 @@
-"""Check Workbench controls with temporary profiles and no player or watcher."""
+"""Check Workbench controls with temporary profiles and no player."""
 from pathlib import Path
 import sys
 import tempfile
 import tkinter as tk
+from tkinter import ttk
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
@@ -56,11 +57,18 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(library.title["text"], "No show selected")
         self.assertTrue(all(button.instate(["disabled"]) for button in library.buttons))
 
-    def test_activity_log_placeholder_is_not_a_log_entry(self):
-        shots = self.editor.screenshots
-        self.assertEqual(shots.log.get("1.0", "end-1c"), "")
-        self.assertEqual(shots.empty.winfo_manager(), "place")
-        shots.output.append("Fixture message")
-        shots.refresh()
-        self.assertFalse(shots.empty.winfo_manager())
-        self.assertEqual(shots.log.get("1.0", "end-1c"), "Fixture message")
+    def test_module_cards_navigation_and_startup_commands(self):
+        editor = self.editor
+        self.assertEqual(list(editor.navigation),
+                         ["Select Module", "Conf Control", "Subtitles", "Per-Show Settings"])
+        self.assertEqual(set(editor.launch_vars), {"auto_launch", "open_switcher", "minimize_editor"})
+        self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
+        home = editor.pages["Select Module"]
+        buttons = [child for card in home.winfo_children() for child in card.winfo_children()
+                   if isinstance(child, ttk.Button)]
+        self.assertEqual([button["text"] for button in buttons], ["Open Conf Control", "Open Subtitles"])
+        for button in buttons:
+            button.invoke()
+            self.assertEqual(editor.page, button["text"].removeprefix("Open "))
+            editor.navigation["Select Module"].invoke()
+            self.assertEqual(editor.page, "Select Module")

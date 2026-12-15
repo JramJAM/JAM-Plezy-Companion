@@ -265,9 +265,9 @@ class ThemeTests(unittest.TestCase):
                     self.assertEqual(str(editor.preset_tree.tag_configure("even", "background")), r["surface"])
                     self.assertEqual(str(editor.preset_tree.tag_configure("odd", "background")), r["alternateSurface"])
                     cards = [w for w in editor.pages["Select Module"].winfo_children() if isinstance(w, tk.Frame)]
-                    self.assertEqual([c["bg"] for c in cards], [r["surface"], r["alternateSurface"], r["surface"]])
-                    self.assertEqual(editor.screenshots.status["bg"], r["informationBackground"])
-                    self.assertEqual(editor.screenshots.status["fg"], r["informationForeground"])
+                    self.assertEqual([c["bg"] for c in cards], [r["surface"], r["alternateSurface"]])
+                    self.assertEqual(editor.connection["bg"], r["informationBackground"])
+                    self.assertEqual(editor.connection["fg"], r["informationForeground"])
                     self.assertEqual(style.lookup("Treeview", "background", ["selected"]), r["selectedBackground"])
                     self.assertEqual(style.lookup("Treeview", "bordercolor", ["focus"]), r["focusIndicator"])
                     self.assertEqual(style.lookup("Flat.TButton", "foreground"), r["navigationText"])
@@ -403,22 +403,6 @@ class ThemeTests(unittest.TestCase):
                 root.update()
                 self.assertEqual(pin_changes(), [False, True])
 
-                editor.open_page("TailShots")
-                root.update()
-
-                def cancel_folder():
-                    folder = root.tk.call("grab", "current", root)
-                    try:
-                        self.assertEqual(pin_changes(), [False, True, False])
-                        self.assertEqual(root.tk.call("winfo", "class", folder), "TkChooseDir")
-                    finally:
-                        root.tk.call("set", "::tk::Priv(selectFilePath)", "")
-
-                root.after(200, cancel_folder)
-                root.tk.call("tk_chooseDirectory", "-parent", editor.screenshots.page,
-                             "-initialdir", str(self.prefs.parent))
-                root.update()
-                self.assertEqual(pin_changes(), [False, True, False, True])
                 self.assertIsNone(root.grab_current())
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux dialog stacking")

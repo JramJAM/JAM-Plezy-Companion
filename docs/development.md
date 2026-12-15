@@ -2,7 +2,7 @@
 
 ## Windows environment
 
-From the project root use Git for Windows with configurable hooks, GitHub CLI for owner sync, and Python 3.10 or newer with Tk. The project uses only Python’s standard library. Python 3.13, Tk 8.6 and uv 0.13 are a tested combination. Windows PowerShell 5.1 compiles the supplied C# helper at runtime. Plezy and Tailscale are separate installations.
+From the project root use Git for Windows with configurable hooks, GitHub CLI for owner sync, and Python 3.10 or newer with Tk. The project uses only Python’s standard library. Python 3.13, Tk 8.6 and uv 0.13 are a tested combination. Install Plezy separately for live playback.
 
 ```powershell
 uv sync --project App --locked
@@ -36,7 +36,6 @@ Use a disposable X11 display for unattended UI tests. Check a real Wayland sessi
 
 - [Flutter’s Linux path provider](https://github.com/flutter/packages/blob/main/packages/path_provider/path_provider_linux/lib/src/path_provider_linux.dart) uses the application ID and supports older executable-name folders. Check [Plezy’s player settings](https://github.com/edde746/plezy/blob/2.26.0/lib/screens/video_player_screen.dart) and [Linux runner](https://github.com/edde746/plezy/blob/2.26.0/linux/runner/my_application.cc) before changing profile selection or video options. For nonstandard installations set JAM_PLEZY_PREFERENCES to the absolute preferences filename and JAM_PLEZY_EXECUTABLE to the launcher path or `flatpak`. Test with synthetic settings only.
 - [MPV JSON IPC](https://mpv.io/manual/stable/#json-ipc) uses a bounded AF_UNIX connection inside XDG_RUNTIME_DIR with a private cache fallback. Flatpak uses a private directory under its own data root. Verify the peer UID and detected PID before commands. Never broaden sandbox permissions. XDG_CONFIG_HOME holds independent queues by profile. Use the native launcher or the desktop’s own custom shortcuts. Do not monitor all keys.
-- Verify TailShots using [the CLI](https://tailscale.com/docs/reference/tailscale-cli) with a local test double. Keep the [timestamp template](https://mpv.io/manual/stable/#options-screenshot-template) and recovery checks in sync with the manual. No test should send a real file.
 
 ## Exercise an isolated copy
 
@@ -51,15 +50,15 @@ $prefs = Join-Path $fixture.FullName 'prefs.json'
 
 On Linux create an empty JSON object as prefs.json in a private temporary folder and run `"./JAM Plezy Companion.sh" --fixture "$folder/prefs.json" "$folder/changes.json"` with folder set to that absolute path. The Linux launcher waits for exit. For menu tests isolate HOME, XDG_CONFIG_HOME and XDG_DATA_HOME, then run setup and `gtk-launch jam-plezy-companion` with a synthetic player profile in the isolated data tree.
 
-The Windows launcher returns before the editor closes. Fixture mode uses its own mutex, simulates Plezy being closed, blocks launching the player and limits TailShots to a dry run in the fixture tree. Use separate paths for the preferences, journal and recovery file. Close the test windows, wait for test processes, then remove and verify removal of only the disposable folder.
+The Windows launcher returns before the editor closes. Fixture mode uses its own mutex, simulates Plezy being closed and blocks launching the player. Use separate paths for the preferences, journal and recovery file. Close the test windows, wait for test processes, then remove and verify removal of only the disposable folder.
 
-Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/B and key recording. Verify that drafts survive navigation and live style changes. Use the synthetic playback tests for idle, playing, paused, conflicts and independent overrides. Test TailShots with new timestamped files inside the fixture. Never send to a real device as part of fixture checks.
+Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/B and key recording. Verify that drafts survive navigation and live style changes. Use the synthetic playback tests for idle, playing, paused, conflicts and independent overrides. Check that older profiles retain unknown settings across saves and that only supported startup options take effect.
 
 Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
 
 ## Build and check the Linux archive
 
-Run `python3 -I -B tools/package.py --linux --revision HEAD --output dist`. As with the ZIP, a staged Git tree can be used before committing. Extract the entire tar.gz under a new directory with spaces and non-ASCII characters. Verify the executable .sh, App directory, SVG icon, GTK and worker modules, theme catalog and offline manual. Check the desktop entry with desktop-file-validate, run the fixture, move the extracted copy and confirm that rerunning setup repoints the menu while preserving the test journal. Remove the isolated menu and temporary files. This command does not publish an asset.
+Run `python3 -I -B tools/package.py --linux --revision HEAD --output dist`. As with the ZIP, a staged Git tree can be used before committing. Extract the entire tar.gz under a new directory with spaces and non-ASCII characters. Verify the executable .sh, App directory, SVG icon, GTK and shortcut modules, theme catalog and offline manual. Check the desktop entry with desktop-file-validate, run the fixture, move the extracted copy and confirm that rerunning setup repoints the menu while preserving the test journal. Remove the isolated menu and temporary files. This command does not publish an asset.
 
 ## Build and check a portable ZIP
 
@@ -72,6 +71,6 @@ Use the reviewed revision and a fresh output folder. This command only builds lo
 For a pre-commit rehearsal, pass the reviewed tree ID from `git write-tree` instead. The builder reads only listed runtime files from Git, checks the manual images against the reviewed hashes, verifies the ZIP contents and reports the SHA-256. It refuses to overwrite an existing file. Use a different empty directory for another build on the same day.
 
 1. Check the local date and expected name `JAM Plezy Companion-YYYYMMDD.zip`. The sole top-level folder is `JAM Plezy Companion`. It contains only the CMD launcher and App. The manual and its relative screenshot links live under App.
-2. Inspect all paths and contents for private data. Keep the runtime PowerShell and C# sources. This distribution does not bundle Python, Windows components, Plezy or Tailscale. Check rights and required notices again before introducing any new bundled material.
+2. Inspect all paths and contents for private data. This distribution does not bundle Python, Windows components or Plezy. Check rights and required notices again before introducing any new bundled material.
 3. Extract outside the checkout, including to a path with spaces and non-ASCII characters. Test a clean fixture, move the extracted folder and launch again. Check every referenced image and the catalog. For upgrade checks, use the preceding published ZIP to prepare synthetic settings, preserve a private test copy, open the new copy with the same disposable paths and verify the settings and queued writes. Do not use the installed player.
 4. Publication requires a separate release request. Use the global release workflow, including the exact local YYYYMMDD tag and title, previous distinct release comparison and verification of both tag targets. The legacy 12122026 release must not be repurposed. For a verified same-day update keep the release URL and unrelated assets, retain and verify private rollback copies of the tag objects, refs, commit, metadata, notes and ZIP before any mutation. Recheck for concurrent changes, use conditional tag updates, replace only the superseded asset and verify the downloaded checksum and cumulative notes. Stop on ambiguity or unexpected changes and follow the global recovery procedure. The package builder performs no GitHub writes.

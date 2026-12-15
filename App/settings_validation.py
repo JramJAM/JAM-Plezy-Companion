@@ -4,6 +4,9 @@ import json
 import math
 
 
+LAUNCH_FLAGS = ("auto_launch", "open_switcher", "minimize_editor")
+
+
 class InvalidSetting(ValueError):
     """A safe, field-only hint that contains no profile values."""
 
@@ -71,9 +74,7 @@ def validate_local(local):
         pending = _section(local, "pending")
         validate_document(pending.get("before"))
         validate_document(pending.get("after"))
-    _section(local, "launch_options", "auto_launch", "open_switcher", "minimize_editor", "start_tailshots")
-    shots = _section(local, "screenshots", "delete_after_sending")
-    _require(all(valid_text(shots.get(key, "")) for key in ("host", "folder")), "TailShots settings")
+    _section(local, "launch_options", *LAUNCH_FLAGS)
     switcher = _section(local, "switcher", "shortcuts", "preset_override", "compact_mode")
     for name in ("defaults", "favorites", "shows", "comparison"):
         for key, ref in _section(switcher, name).items():

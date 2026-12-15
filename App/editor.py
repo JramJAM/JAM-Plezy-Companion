@@ -18,7 +18,6 @@ import theme_dialogs as messagebox
 from theme_library import SYSTEM
 from theme_picker import ThemePicker
 from show_library import ShowLibrary, subtitle_description
-from screenshots import Screenshots
 from live import LivePlayer
 from switcher import FloatingSwitcher
 from viewport import AutoScrollbar, Viewport
@@ -48,7 +47,6 @@ LAUNCH_OPTIONS = {
     "auto_launch": f"Launch Plezy when {APP_NAME} opens",
     "open_switcher": "Open floating switcher when Plezy opens",
     "minimize_editor": f"Minimize {APP_NAME} when Plezy opens",
-    "start_tailshots": "Start TailShots watching when Plezy opens",
 }
 
 
@@ -184,14 +182,13 @@ class Editor:
         self.viewport = Viewport(root, self.appearance)
         content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         self.pages = {name: self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-                      for name in ("Select Module", "Conf Control", "Subtitles", "TailShots", "Per-Show Settings")}
+                      for name in ("Select Module", "Conf Control", "Subtitles", "Per-Show Settings")}
         workbench.build_toolbar(self, LAUNCH_OPTIONS)
         self.build_footer(self.viewport.body)
         content.pack(fill="both", expand=True)
         workbench.build_home(self, self.pages["Select Module"])
         self.build_configuration(self.pages["Conf Control"])
         build_subtitles(self, self.pages["Subtitles"])
-        self.screenshots = Screenshots(self.pages["TailShots"], self)
         self.show_library = ShowLibrary(self.pages["Per-Show Settings"], self)
         self.open_page("Select Module")
         root.bind("<Control-s>", lambda _: self.page == "Conf Control" and self.save())
@@ -1048,19 +1045,13 @@ class Editor:
             self.open_plezy(automatic=True)
         self.tick()
 
-    def apply_launch_options(self, new_player):
-        options = self.store.launch_options
-        if new_player and options.get("start_tailshots"):
-            if WINDOWS or self.fixture or self.executable.matches_profile(self.pids):
-                self.screenshots.start_watching(automatic=True)
-            else:
-                self.screenshots.set_status("Could not match the running player to this profile. "
-                                            "Check the folder before starting manually.", "warn")
+    def apply_launch_options(self):
         # Playback polling continues inside Tk's modal event loop. Wait to
         # change windows until the user has answered the current dialog.
         self.launch_windows_pending = bool(active_dialog(self.root))
         if self.launch_windows_pending:
             return
+        options = self.store.launch_options
         if options.get("open_switcher"):
             self.open_switcher()
         if options.get("minimize_editor") and self.root.state() != "iconic":
@@ -1252,10 +1243,8 @@ class Editor:
             self.observed_pids = self.pids
             if not self.pids:
                 self.launch_windows_pending = False
-            else:
-                new_player = self.pids.isdisjoint(previous_pids)
-                if new_player or self.launch_windows_pending:
-                    self.apply_launch_options(new_player)
+            elif self.pids.isdisjoint(previous_pids) or self.launch_windows_pending:
+                self.apply_launch_options()
             saved = self.flush()
             if self.document != (self.store.pending["after"] if self.store.pending else self.store.disk):
                 if self.dirty():
@@ -1300,7 +1289,6 @@ class Editor:
                     messagebox.showerror("Window position not saved",
                                          "Your previous window position was kept.", parent=self.root)
             self.show_library.close()
-            self.screenshots.close()
             if self.switcher:
                 self.switcher.flush_opacity()
             for task, job in self.checks.values():

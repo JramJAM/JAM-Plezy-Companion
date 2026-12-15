@@ -35,7 +35,7 @@ def menu_entry():
     return f"""[Desktop Entry]
 Type=Application
 Name={NAME}
-Comment=Manage Plezy presets, subtitles and screenshots
+Comment=Manage Plezy presets and subtitles
 Exec=/bin/sh "{command}"
 Icon={icon}
 Terminal=false
@@ -61,7 +61,7 @@ def menu(remove=False):
 
 def load_tk(runtime=RUNTIME):
     # System Python first. The private fallback never alters Python or library
-    # search paths for Plezy, Tailscale or any other process.
+    # search paths for Plezy or any other process.
     if not importlib.util.find_spec("tkinter"):
         base = runtime / "usr"
         python = base / "lib" / PYTHON

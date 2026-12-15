@@ -82,29 +82,6 @@ class Player:
     command: tuple[str, ...]
     data: Path
 
-    def matches_profile(self, pids):
-        # Never auto-start TailShots for the other installation. A custom
-        # data root can only be confirmed if we launched the player ourselves.
-        if _child is not None and _child.pid in pids and _child.poll() is None:
-            return True
-        flatpak = self.data == _flatpak_data()
-        if not flatpak and self.data != _xdg("XDG_DATA_HOME", ".local/share"):
-            return False
-        for pid in pids:
-            root = Path("/proc") / str(pid) / "root"
-            try:
-                root.stat()
-                (root / ".flatpak-info").stat()
-            except FileNotFoundError:
-                if not flatpak and root.is_dir():
-                    return True
-            except OSError:
-                continue
-            else:
-                if flatpak:
-                    return True
-        return False
-
     def is_file(self):
         return (bool(self.command) and Path(self.command[0]).is_absolute()
                 and Path(self.command[0]).is_file() and os.access(self.command[0], os.X_OK))

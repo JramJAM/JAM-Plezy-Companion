@@ -1,6 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
-for %%F in (editor appearance windows_appearance desktop live presets screenshots settings_validation show_library shows switcher theme_dialogs theme_library theme_picker viewport windows) do (
+for %%F in (editor appearance windows_appearance config_view desktop live presets settings_validation show_library shows subtitles switcher theme_dialogs theme_library theme_picker viewport windows workbench) do (
     if not exist "%~dp0App\%%F.py" (
         echo A required file is missing. Extract the entire ZIP and keep App beside this launcher.
         pause

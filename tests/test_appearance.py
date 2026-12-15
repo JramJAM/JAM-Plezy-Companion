@@ -149,7 +149,8 @@ class AppearanceTests(unittest.TestCase):
                     tags = [tree.item(i, "tags")[-1] for i in tree.get_children()]
                     self.assertEqual([str(tree.tag_configure(tag, "background")) for tag in tags], rows)
                     cards = editor.pages["Select Module"].winfo_children()
-                    self.assertEqual([c["bg"] for c in cards if isinstance(c, tk.Frame)], rows)
+                    self.assertEqual([c["bg"] for c in cards if isinstance(c, tk.Frame)],
+                                     [colors.bg, colors.alternate_row])
                     tree = editor.show_library.tree
                     self.assertEqual(str(tree.tag_configure("alternate", "background")), colors.alternate_row)
                     self.assertEqual(str(combo["font"]), str(editor.appearance.typeface()))
@@ -158,7 +159,6 @@ class AppearanceTests(unittest.TestCase):
                     self.assertEqual(root.tk.call(popup, "cget", "-background"), colors.input)
                     self.assertEqual(style.lookup("Treeview", "foreground", ["selected"]), colors.selected)
                     self.assertEqual(style.lookup("Accent.TButton", "background"), colors.button)
-                    self.assertEqual(editor.screenshots.log["fg"], colors.text)
                     self.assertIn("# unfinished", editor.text())
                     self.assertEqual(journal.read_bytes(), original)
                 transition(dark)

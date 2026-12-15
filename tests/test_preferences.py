@@ -54,6 +54,29 @@ class PreferenceTests(unittest.TestCase):
                 self.assertIsInstance(result[PRESETS], type(library))
                 self.assertEqual(json.loads(store.backup.read_bytes()), {LEGACY: original[LEGACY], PRESETS: library})
 
+    def test_retired_settings_stay_inert_across_queued_edits(self):
+        options = {"auto_launch": False, "start_tailshots": True}
+        legacy = {"host": "demo.invalid", "folder": "example", "delete_after_sending": True}
+        self.journal.write_bytes(json_bytes({"launch_options": options, "screenshots": legacy}))
+        native = "screenshot-directory=~~/captures\nscreenshot-template=Frame-%n"
+        self.prefs.write_bytes(json_bytes({ACTIVE: native}))
+        self.running = True
+        store = self.load()
+        self.assertEqual(store.launch_options, {"auto_launch": False})
+        after = dict(store.current, active=native + "\ncontrast=3")
+        store.stage(store.current, after, "")
+        store.configure_launch("open_switcher", True)
+        self.assertFalse(store.flush())
+        self.running = False
+        reopened = self.load()
+        self.assertEqual(reopened.current, after)
+        self.assertTrue(reopened.flush())
+        self.assertEqual(self.load().current, after)
+        self.assertEqual(reopened.launch_options, {"auto_launch": False, "open_switcher": True})
+        saved = json.loads(self.journal.read_bytes())
+        self.assertEqual(saved["launch_options"], {**options, "open_switcher": True})
+        self.assertEqual(saved["screenshots"], legacy)
+
     def test_corrupt_input_is_preserved_and_reload_is_all_or_nothing(self):
         store = self.load()
         store.save_window([20, 15, 780, 600])
@@ -61,7 +84,7 @@ class PreferenceTests(unittest.TestCase):
         invalid = [
             b"{", b"\xff", b"null", b'{"a":1,"a":2}', b'{"bad":NaN}', b'{"switcher":1}',
             b'{"pending":{"before":{}}}', b'{"launch_options":{"auto_launch":"false"}}',
-            b'{"screenshots":{"delete_after_sending":1}}', b'{"subtitles":{"show":{"position":"top","size":0}}}',
+            b'{"subtitles":{"show":{"position":"top","size":0}}}',
             b'{"global_subtitles":{"enabled":true}}', b'{"switcher":{"shows":{"show":{}}}}',
         ]
         for raw in invalid:
@@ -84,7 +107,7 @@ class PreferenceTests(unittest.TestCase):
         with patch("presets.os.replace", side_effect=PermissionError), self.assertRaises(OSError):
             store.set_theme("other-choice")
         with self.assertRaises(OSError):
-            store.configure_screenshot_deletion("false")
+            store.configure_launch("open_switcher", "false")
         self.assertEqual(store.local["appearance_theme"], "fixture-theme")
         self.assertEqual(self.journal.read_bytes(), original)
         self.assertFalse(list(self.directory.glob("*.tmp")))
