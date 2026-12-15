@@ -75,6 +75,9 @@ def _section(parent, name, *flags):
 def validate_local(local):
     """Reject unsafe input before it can trigger startup actions or replace a file."""
     _require(isinstance(local, dict), "the settings format")
+    if "scope_width" in local:
+        width = local["scope_width"]
+        _require(type(width) is int and 1 <= width <= 32767, "the Scope panel width")
     if local.get("pending") is not None:
         pending = _section(local, "pending")
         validate_document(pending.get("before"))

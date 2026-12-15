@@ -20,6 +20,9 @@ class ModuleTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         prefs = Path(folder.name) / "prefs.json"
         prefs.write_text("{}")
+        self.open_editor(prefs)
+
+    def open_editor(self, prefs):
         self.store = Store(prefs, prefs.with_name("changes.json"), set)
         self.root = tk.Tk()
         self.root.withdraw()
@@ -122,6 +125,74 @@ class ModuleTests(unittest.TestCase):
         editor.global_override.set(False)
         editor.toggle_global_subtitles()
         self.assertTrue(editor.subtitle_save.instate(["disabled"]))
+
+    def show_scope(self):
+        self.editor.open_page("Subtitles")
+        self.root.geometry("1400x760")
+        self.root.deiconify()
+        self.root.update()
+        return self.editor.scope_divider
+
+    def drag_scope(self, distance):
+        handle = self.editor.scope_divider.handle
+        x, y = handle.winfo_width() // 2, handle.winfo_height() // 2
+        destination = handle.winfo_rootx() + x + distance
+        handle.event_generate("<ButtonPress-1>", x=x, y=y)
+        handle.event_generate("<B1-Motion>", x=x + distance, y=y)
+        self.root.update()
+        # The handle has moved under the pointer since the motion event.
+        handle.event_generate("<ButtonRelease-1>", x=destination - handle.winfo_rootx(), y=y)
+        self.root.update()
+
+    def assert_scope_readable(self):
+        editor = self.editor
+        divider = editor.scope_divider
+        checkbox = next(w for w in divider.scope.winfo_children() if isinstance(w, ttk.Checkbutton))
+        for control in (checkbox, divider.controls, *editor.subtitle_position.buttons,
+                        editor.subtitle_size, editor.subtitle_save, editor.subtitle_reset):
+            self.assertTrue(control.winfo_ismapped(), control)
+            self.assertGreaterEqual(control.winfo_width(), control.winfo_reqwidth(), control)
+        for label in (editor.subtitle_hint, editor.subtitle_status):
+            self.assertGreaterEqual(label.winfo_height(), label.winfo_reqheight(), label)
+        return checkbox
+
+    def test_scope_drag_limits_keep_controls_readable(self):
+        divider = self.show_scope()
+        checkbox = self.assert_scope_readable()
+        compact = checkbox.winfo_reqwidth() + 2 * int(divider.scope["padx"])
+        self.assertEqual(divider.scope.winfo_width(), compact)
+        self.assertIsNone(self.store.scope_width)
+        self.drag_scope(-3000)
+        self.assertGreater(divider.scope.winfo_width(), compact)
+        self.assertEqual(self.store.scope_width, divider.scope.winfo_width())
+        self.assert_scope_readable()
+        self.drag_scope(3000)
+        self.assertEqual(divider.scope.winfo_width(), compact)
+        self.assertIsNone(self.store.scope_width)
+        self.assert_scope_readable()
+
+    def test_scope_width_survives_resize_and_reopen_until_end(self):
+        divider = self.show_scope()
+        compact = divider.scope.winfo_width()
+        self.drag_scope(-220)
+        preferred = self.store.scope_width
+        self.assertEqual(preferred, compact + 220)
+        self.root.geometry("590x420")
+        self.root.update()
+        self.assertLess(divider.scope.winfo_width(), preferred)
+        self.assert_scope_readable()
+        self.assertEqual(self.store.scope_width, preferred)
+        self.editor.close()
+        self.open_editor(self.store.preferences)
+        divider = self.show_scope()
+        self.assertEqual(divider.scope.winfo_width(), preferred)
+        divider.handle.focus_force()
+        self.root.update()
+        divider.handle.event_generate("<End>")
+        self.root.update()
+        self.assertEqual(divider.scope.winfo_width(), compact)
+        self.assertIsNone(Store(self.store.preferences, self.store.journal, set).scope_width)
+        self.assert_scope_readable()
 
     def test_series_inspector_tracks_search_and_selection(self):
         self.store.remember_titles({"one": "Demo One", "two": "Demo Two"})

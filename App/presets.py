@@ -213,6 +213,20 @@ class Store:
             raise OSError("Could not save the window position.")
         self._save_local({**self.local, "window": bounds})
 
+    @property
+    def scope_width(self):
+        return self.local.get("scope_width")
+
+    def save_scope_width(self, width):
+        local = self.local.copy()
+        if width is None:
+            if "scope_width" not in local:
+                return
+            del local["scope_width"]
+        else:
+            local["scope_width"] = width
+        self._save_local(local)
+
     def set_theme(self, choice):
         self._save_local({**self.local, "appearance_theme": choice})
 

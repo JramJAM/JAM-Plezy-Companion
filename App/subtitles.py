@@ -2,7 +2,101 @@
 import tkinter as tk
 from tkinter import ttk
 
-from workbench import split_page
+import theme_dialogs as messagebox
+
+
+class ScopeDivider:
+    """Keep the user's preferred width separate from the space available now."""
+
+    def __init__(self, editor, page):
+        self.editor = editor
+        self.page = page
+        self.preferred = editor.store.scope_width
+        self.drag = None
+        app, colors = editor.appearance, editor.colors
+        page.rowconfigure(0, weight=1)
+        page.columnconfigure(0, weight=1)
+        self.controls = app.make(tk.Frame, page, bg=colors.panel, padx=18, pady=16)
+        self.scope = app.make(tk.Frame, page, bg=colors.panel, padx=18, pady=16)
+        self.controls.grid(row=0, column=0, sticky="nsew")
+        self.scope.grid(row=0, column=2, sticky="nsew")
+        self.handle = handle = app.make(tk.Canvas, page, name="scope_divider", width=9, height=1,
+                                         takefocus=True, cursor="sb_h_double_arrow", bg=colors.panel,
+                                         highlightthickness=1, highlightcolor=colors.focus,
+                                         highlightbackground=colors.panel)
+        handle.grid(row=0, column=1, sticky="ns")
+        handle.bind("<Configure>", self.draw)
+        editor.root.bind("<<AppearanceChanged>>", self.draw, add="+")
+        handle.bind("<ButtonPress-1>", self.press)
+        handle.bind("<B1-Motion>", self.motion)
+        handle.bind("<ButtonRelease-1>", self.release)
+        for key in ("Left", "Right", "Home", "End"):
+            handle.bind(f"<{key}>", self.key)
+        for widget in (editor.viewport.shell, self.controls, self.scope, page):
+            widget.bind("<Configure>", self.fit, add="+")
+        page.bind("<Map>", self.fit, add="+")
+
+    def draw(self, event):
+        handle, colors = self.handle, self.editor.colors
+        x, y = handle.winfo_width() // 2, handle.winfo_height() // 2
+        handle.delete("all")
+        handle.create_line(x, 0, x, 2 * y + 1, fill=colors.detail)
+        handle.create_line(x, y - 16, x, y + 16, fill=colors.muted, width=3, capstyle="round")
+
+    def available(self):
+        # Reserve scrollbar space even while hidden. Otherwise changing the
+        # previews' height can repeatedly show and hide the scrollbar.
+        view = self.editor.viewport
+        return view.shell.winfo_width() - view.vertical.winfo_reqwidth() - self.handle.winfo_reqwidth()
+
+    def target(self):
+        return max(self.scope.winfo_reqwidth(), self.preferred or 0)
+
+    def fit(self, event=None):
+        if not self.page.winfo_ismapped():
+            return
+        self.editor.subtitle_position.redraw()
+        # The natural requested widths win on small screens. Viewport then
+        # scrolls rather than cutting off a checkbox, action or position.
+        room = self.available() - self.controls.winfo_reqwidth()
+        width = max(0, min(self.preferred or 0, room))
+        if self.page.columnconfigure(2, "minsize") != width:
+            self.page.columnconfigure(2, minsize=width)
+
+    def press(self, event):
+        self.handle.focus_set()
+        self.drag = event.x_root, self.scope.winfo_width()
+
+    def motion(self, event):
+        if self.drag:
+            start, width = self.drag
+            self.preferred = width + start - event.x_root
+            self.fit()
+
+    def release(self, event):
+        if self.drag and (event.x_root != self.drag[0] or self.preferred != self.editor.store.scope_width):
+            self.motion(event)
+            self.save()
+        self.drag = None
+
+    def key(self, event):
+        current = self.scope.winfo_width()
+        self.preferred = {"Left": current + 16, "Right": current - 16,
+                          "Home": self.available(), "End": None}[event.keysym]
+        self.fit()
+        self.save()
+        return "break"
+
+    def save(self):
+        self.page.update_idletasks()
+        width = self.scope.winfo_width()
+        self.preferred = width if width > self.scope.winfo_reqwidth() else None
+        try:
+            self.editor.store.save_scope_width(self.preferred)
+        except OSError as error:
+            self.preferred = self.editor.store.scope_width
+            messagebox.showerror("Could not save Scope width", str(error), parent=self.editor.root)
+        self.fit()
 
 
 class PositionSelector:
@@ -53,9 +147,12 @@ class PositionSelector:
             button.configure(text=("✓  " if selected else "") + name,
                              style="Selected.Accent.TButton" if selected else "TButton")
 
-    def redraw(self, event):
+    def redraw(self, event=None):
         colors = self.editor.colors
-        width = min(240, max(100, self.frame.winfo_width() // 3 - 56))
+        # Don't let the old previews hold the page open after a window shrink.
+        divider = self.editor.scope_divider
+        available = divider.available() - divider.target() - 2 * int(self.frame.master["padx"])
+        width = min(240, max(100, available // 3 - 56))
         if self.preview_key == (colors, width):
             return
         self.preview_key = colors, width
@@ -93,7 +190,8 @@ def dialogue_scale(editor, parent, *, limits=False):
 
 
 def build_subtitles(editor, page):
-    left, right = split_page(page, editor, 2, 1)
+    editor.scope_divider = divider = ScopeDivider(editor, page)
+    left, right = divider.controls, divider.scope
     app, colors = editor.appearance, editor.colors
     editor.label(left, "Subtitles", size=15, bold=True, bg=colors.panel).pack(anchor="w")
     app.make(tk.Frame, left, bg=colors.detail, height=1).pack(fill="x", pady=16)

@@ -35,6 +35,37 @@ class PreferenceTests(unittest.TestCase):
         store.stage(store.current, dict(store.current, active="fixture=1"), "")
         return store
 
+    def test_scope_width_is_optional_and_independent_of_queued_edits(self):
+        self.journal.write_bytes(b'{"window":[0,0,960,640],"extra":7}')
+        store = self.queue()
+        original = store.local.copy()
+        self.assertIsNone(store.scope_width)
+        for width in (1, 320, 32767):
+            store.save_scope_width(width)
+            store = self.load()
+            self.assertEqual(store.scope_width, width)
+            self.assertEqual(store.local, {**original, "scope_width": width})
+        store.save_scope_width(None)
+        self.assertEqual(self.load().local, original)
+        self.assertEqual(self.prefs.read_bytes(), b"{}")
+
+    def test_scope_width_validation_preserves_last_valid_settings(self):
+        store = self.load()
+        store.save_scope_width(1)
+        original = self.journal.read_bytes()
+        for width in (0, -1, 32768, True, False, 1.0, "320"):
+            with self.subTest(width=width), self.assertRaises(OSError):
+                store.save_scope_width(width)
+        self.assertEqual(store.scope_width, 1)
+        self.assertEqual(self.journal.read_bytes(), original)
+        for width in (None, True, 0, 32768):
+            raw = json_bytes({"scope_width": width})
+            self.journal.write_bytes(raw)
+            with self.subTest(width=width), self.assertRaisesRegex(ValueError, "Scope panel width"):
+                store.reload()
+            self.assertEqual(store.scope_width, 1)
+            self.assertEqual(self.journal.read_bytes(), raw)
+
     def test_old_formats_round_trip_and_keep_other_preferences_private(self):
         entries = [{"key": "fixture", "value": "2", "isEnabled": False}]
         values = [{"name": "Example 37", "entries": entries, "extension": 1}]
