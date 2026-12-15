@@ -2,11 +2,18 @@
 
 ## Overview
 
-JAM Plezy Companion lets you change picture settings and subtitles while you watch a video in [Plezy](https://github.com/edde746/plezy). Save a picture setup as a **preset**, compare two presets on the same scene, or give one movie larger subtitles. Companion can remember settings across episodes when it recognizes the series.
+JAM Plezy Companion helps you adjust the picture and subtitles in [Plezy](https://github.com/edde746/plezy) on Windows and Linux. You can compare two picture settings on a paused scene, enlarge captions for one movie, or save both choices for a whole series.
 
-**[Download Companion for Windows or Linux](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest)** - **[Get the separate Plezy player from edde746](https://github.com/edde746/plezy/releases/latest)**
+**[Download Companion](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest)** · [Get Plezy](https://github.com/edde746/plezy/releases/latest) · [Install](#installation) · [Upgrade](#upgrading-an-existing-copy) · [Troubleshooting](#troubleshooting)
 
-Choose **Conf Control** for picture presets or **Subtitles** for dialogue position and size. You can click anywhere in either row. The tabs along the top let you switch pages without closing the editor.
+Start with one of the two rows on **Select Module**. You can also switch pages using the tabs at the top.
+
+| I want to… | Where to go |
+| --- | --- |
+| Save picture settings as a preset | [Conf Control](#conf-control) |
+| Move or resize captions | [Subtitles](#subtitles) |
+| Change what Companion remembers for a series | [Per-Show Settings](#per-show-settings) in the top tabs |
+| Compare two presets during playback | [Floating switcher](#compare-presets-while-watching) on the toolbar |
 
 ![Select Module with the Conf Control and Subtitles rows together in one box](docs/screenshots/modules.png)
 
@@ -45,7 +52,7 @@ Run setup again after moving the folder. To remove just the menu entry, run `"./
 
 ### Upgrading an existing copy
 
-1. Stop any automatic screenshot transfers in the older copy. On Linux, remove any desktop shortcut pointing to the old launcher before moving it.
+1. Check the [upgrade notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest) for any steps specific to your old version. On Linux, remove desktop shortcuts that point to the old launcher before moving it.
 2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. Resolve any conflicts before upgrading.
 3. Back up both [settings folders](#where-settings-are-saved) privately. If you replaced the theme collection, also keep a copy of `App/modern-color-schemes.json`.
 4. Extract the new download into a **fresh folder** under the same account. Open the Windows launcher or repeat Linux setup. Recreate any desktop shortcut using the new location.
@@ -53,31 +60,43 @@ Run setup again after moving the folder. To remove just the menu entry, run `"./
 
 ## Getting Started
 
-### Make subtitles easier to read
+### Connect to Plezy
 
-1. Open Companion. Click **Enable live switching** at the bottom. If the button says **Disable live switching**, leave it enabled.
-2. Click **Launch Plezy**. If Plezy is already running, confirm a restart when you are ready to interrupt playback. On Linux, close Plezy yourself when prompted. Companion waits up to a minute and reopens it.
-3. Play a video and select a subtitle track in Plezy. Leave Companion open. Look for **Preset active in playback** at the bottom.
-4. Open **Subtitles**. Leave **Global Override** unchecked. Choose **Middle**, drag **Dialogue size** to 135%, and click the blue Apply button. The **Scope** panel tells you which videos the change affects.
+You can create and edit [picture presets](#conf-control) with Plezy closed. To see changes while watching, turn on live switching.
 
-To undo a local choice, click **Use player settings**. You can keep the video paused while adjusting it.
+1. Open Companion and click **Enable live switching** at the bottom. If you see **Disable live switching**, it’s already on.
+2. Click **Launch Plezy**. If Plezy is running, wait until you’re ready to interrupt playback before confirming the restart. On Linux, close Plezy when prompted. Companion waits up to a minute and reopens it.
+3. Play a video. When Companion shows **Preset active in playback**, you can pause on a scene and try [larger subtitles](#subtitles) or [compare presets](#compare-presets-while-watching).
 
-**When you finish watching, close Plezy first.** Companion queues preset edits while the player runs and writes them to Plezy when it closes. If you closed Companion first, reopen it while Plezy is closed so pending edits can be saved.
+### Finish watching and save
+
+Close Plezy first and leave Companion open until you see **Presets are saved to Plezy**. During playback, Companion keeps preset edits in a queue and writes them to Plezy when the player closes. If you closed Companion first, reopen it with Plezy closed to finish saving.
 
 ## How to Use
 
 ### Subtitles
 
+To make dialogue larger for one movie, try these steps.
+
+1. Select a subtitle track in Plezy and pause on a line of dialogue.
+2. In Companion, open **Subtitles** and leave **Global Override** off.
+3. Choose **Bottom**, **Middle** or **Top**. Drag **Dialogue size** to **135%** to start. You can adjust it from 50% to 250%.
+4. Check **Scope** before saving. If the button says **Apply to this video**, click it to remember the change for this movie. If it says **Apply to this show**, the change affects the whole series.
+
 ![Subtitles with Middle selected at 135 percent and Global Override off for one video](docs/screenshots/subtitles.png)
 
-Choose **Bottom**, **Middle** or **Top**. Move the slider from 50% to 250%, then check the button label before applying.
+Companion chooses the scope from the information Plezy provides. The button tells you what will happen.
 
-| Button | Where the change applies |
+| Button | What Companion remembers |
 | --- | --- |
-| **Apply to this video** | Companion remembers the choice for this identifiable video. Other videos keep their own settings. |
-| **Apply to this show** | Companion recognizes the series and uses the choice for its episodes. |
-| **Apply for now** | Companion cannot reliably identify the video. The choice lasts for this playback only. |
-| **Apply globally** | With **Global Override** on, the same choice applies across videos. Turn it off to resume individual settings. |
+| **Apply to this video** | The position and size for this video only. |
+| **Apply to this show** | The same position and size for every episode of the recognized series. |
+| **Apply for now** | The choice lasts until this playback ends because Companion can’t identify the video. |
+| **Apply globally** | The new position and size for all videos while **Global Override** is on. |
+
+**Use player settings** clears the choice for the current video, show or playback. Check **Scope** first, especially when watching an episode.
+
+Turning on **Global Override** immediately uses your last global settings, or the current controls the first time. Click **Apply globally** after making further adjustments. Turn the override off to return to individual settings.
 
 Drag the vertical line beside **Scope** to resize the panel. Companion remembers the width. With the divider focused, use the left and right arrow keys to move it. **End** restores the compact width and **Home** gives Scope the most room.
 
@@ -85,11 +104,14 @@ These controls adjust the primary subtitle track. Some subtitles have fixed posi
 
 ### Conf Control
 
-A preset is a named set of instructions for Plezy's video player. For example, if a sky shows visible bands of color, try comparing the original picture with a copy that has **Deband** enabled.
+A **preset** saves a group of picture settings under one name. If you notice stripes in a smooth sky or shadow, try making a copy with **Deband** enabled so you can compare the two.
 
-1. Select **Current configuration** or another starting point. Click **Duplicate**, enter a unique name, and click **Save preset**.
-2. Select the copy, enable **Deband**, and choose **Use preset**. Leave the number fields blank to use MPV defaults. The fields and the matching lines in the editor update together.
-3. Double-click a saved preset to switch to it. A dot and the **Selected for Plezy** line identify the active preset. A single click opens a preset for editing, so the highlighted row can differ from the active preset.
+1. Select a saved preset. If you only have **Current configuration**, select it, click **Duplicate**, name the copy `Original picture` and click **Save preset**.
+2. Select your starting preset and click **Duplicate**. Name the new copy `Smooth skies`.
+3. Check **Deband**. Leave its number fields blank to use the player’s defaults. The controls and the corresponding lines in **mpv.conf** update together.
+4. Click **Use preset** to save and activate the copy. To switch back, double-click the original preset.
+
+A single click opens a preset for editing. Look for the dot and **Selected for Plezy** to see which preset is active. In the example below, **Quiet evening** is open for editing while **Smooth skies** is active.
 
 ![Conf Control showing a preset library, the mpv.conf editor and Deband settings](docs/screenshots/presets.png)
 
@@ -101,21 +123,29 @@ A preset is a named set of instructions for Plezy's video player. For example, i
 | **Add favorite** | Put a saved preset in one of six switcher slots. A star marks each favorite. |
 | **Delete** | Confirm removal of the preset. The active picture settings can remain under **Current configuration**. |
 
+When you select **Current configuration**, the buttons read **Save changes** and **Apply configuration**. Use **Duplicate** first if you want a named copy.
+
 Inside **mpv.conf**, use **Ctrl+A** to select all, **Ctrl+V** to paste and **Ctrl+Z** to undo. Use **Ctrl+Tab** or **Ctrl+Shift+Tab** to leave the text editor. When switching away from unsaved edits, you can save, discard or cancel.
 
 ### Per-Show Settings
 
-With live switching enabled, play an episode and wait for the series name. Companion uses Plezy's local episode information to recognize a series. Leave **Global Override** off in **Conf Control** and use a preset to associate it with the show. Choose **Apply to this show** in **Subtitles** to remember dialogue settings separately.
+To save settings while watching, play an episode with live switching enabled and wait for the series name to appear. Companion uses Plezy’s local episode information to identify the show.
 
-Open **Per-Show Settings** in the top row, search for a series and select it. The right side lets you save or clear the preset and subtitles independently, even when you're watching something else.
+- **Picture** — Leave **Global Override** off in **Conf Control** and choose **Use preset** to associate the preset with the series.
+- **Subtitles** — Leave **Global Override** off in **Subtitles** and choose **Apply to this show**. Each override works independently.
+
+To edit a different series, open **Per-Show Settings** in the top row. Search for the series and select it. On the right, use **Save preset** or **Save subtitles**. You can also clear either choice without affecting the other.
 
 ![Per-Show Settings with three sample series and separate preset and subtitle controls](docs/screenshots/shows.png)
 
-**Default Preset** in Conf Control supplies a fallback when a video has no associated show preset or playback ends. **No default** keeps the current selection. Conf Control's **Global Override** keeps your selected preset across videos. The subtitle override is independent.
+**Default Preset** in Conf Control supplies a fallback when a video has no associated show preset or playback ends. **No default** keeps the current selection. Turn on **Global Override** in Conf Control to keep one preset across videos.
 
 ### Compare presets while watching
 
-Click **Floating switcher** to keep a small control window available while the editor is minimized. Select two different saved presets under **A/B Toggle**, then click **Switch to A** or **Switch to B** to compare them on the same scene.
+1. Pause on a scene where you can see the difference you want to check.
+2. Click **Floating switcher**. You can minimize the editor and keep the switcher open.
+3. Under **A/B Toggle**, choose two different saved presets. For the [Deband example](#conf-control), choose **Original picture** for A and **Smooth skies** for B.
+4. Click **Switch to A** or **Switch to B**. The top of the switcher shows the current selection. The button shows which letter comes next.
 
 ![Full switcher with a preset pair, three favorites and independent overrides](docs/screenshots/switcher.png)
 
@@ -160,6 +190,7 @@ On Windows, press **Windows+R**, paste a folder path and press Enter. On Linux, 
 | --- | --- |
 | Companion won't start | Extract the entire archive. Keep **App** beside the launcher. On Windows, run `python -m tkinter` to check for a Tk window. On Linux, install `python3-tk` and repeat setup. |
 | Plezy settings are missing | Open and close Plezy under the same account. Check the selected profile. If **Launch Plezy** cannot find your installation, open the player yourself. |
+| **Launch Plezy** can’t find a native Linux installation | From the extracted folder, run `JAM_PLEZY_EXECUTABLE="/full/path/to/plezy" "./JAM Plezy Companion.sh"` with the actual path to the Plezy executable. For Flatpak, select the Flatpak profile instead. |
 | **Live switching setup pending** | Choose **Launch Plezy** and complete the restart. If you already manage `input-ipc-server`, resolve that conflict before turning on live switching. |
 | Subtitle controls are unavailable | Enable live switching, restart Plezy if prompted, then open a video. A recognized series is optional. Select a visible subtitle track in Plezy to see changes. |
 | **Preset partially applied** | Check the listed options. Reopen the video for changes that require a fresh start. Use Plezy's own controls for HDR. On Linux the player also manages video output and display colors. |
