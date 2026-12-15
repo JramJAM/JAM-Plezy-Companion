@@ -325,7 +325,9 @@ class ThemeTests(unittest.TestCase):
                     self.assertIn("# unfinished", editor.text())
                     self.assertEqual(str(editor.preset_tree.tag_configure("even", "background")), r["surface"])
                     self.assertEqual(str(editor.preset_tree.tag_configure("odd", "background")), r["alternateSurface"])
-                    cards = [w for w in editor.pages["Select Module"].winfo_children() if isinstance(w, tk.Frame)]
+                    group = editor.pages["Select Module"].children["module_list"]
+                    self.assertEqual(group["bg"], r["controlBorder"])
+                    cards = group.winfo_children()
                     self.assertEqual([c["bg"] for c in cards], [r["surface"], r["alternateSurface"]])
                     self.assertEqual(editor.connection["bg"], r["informationBackground"])
                     self.assertEqual(editor.connection["fg"], r["informationForeground"])

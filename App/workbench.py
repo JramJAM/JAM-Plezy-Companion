@@ -133,13 +133,15 @@ def build_home(editor, page):
     modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
                ("Subtitles", "Set dialogue position and size for a video or show."))
     app, colors = editor.appearance, editor.colors
+    # Expose the same border around the list and between its rows.
+    module_list = app.make(tk.Frame, page, name="module_list", bg=colors.strong, padx=1, pady=1)
+    module_list.pack(fill="x", padx=36, pady=(0, 24))
     for i, (name, description) in enumerate(modules):
         bg = colors.row_background(i)
-        card = app.make(tk.Frame, page, bg=bg)
-        card.pack(fill="x", padx=36)
-        app.make(tk.Frame, card, bg=colors.detail, height=1).pack(fill="x", side="bottom")
+        card = app.make(tk.Frame, module_list, bg=bg, pady=4)
+        card.pack(fill="x", pady=(1 if i else 0, 0))
         icon = app.make(tk.Canvas, card, bg=bg, width=56, height=56, highlightthickness=0)
-        icon.pack(side="left", padx=16)
+        icon.pack(side="left", padx=20)
         draw_icon(icon, i, app)
         action = ttk.Button(card, text=f"Open {name}", command=lambda name=name: editor.open_page(name),
                             style="TButton" if i else "Accent.TButton", width=16)

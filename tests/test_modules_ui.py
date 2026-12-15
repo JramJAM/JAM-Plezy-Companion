@@ -215,11 +215,28 @@ class ModuleTests(unittest.TestCase):
         self.assertEqual(set(editor.launch_vars), {"auto_launch", "open_switcher", "minimize_editor"})
         self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
         home = editor.pages["Select Module"]
-        buttons = [child for card in home.winfo_children() for child in card.winfo_children()
+        self.root.deiconify()
+        self.root.update()
+        group = home.children["module_list"]
+        heading = next(w for w in home.winfo_children() if isinstance(w, tk.Label))
+        self.assertLess(heading.winfo_y() + heading.winfo_height(), group.winfo_y())
+        first, second = group.winfo_children()
+        self.assertGreater(first.winfo_y(), 0)
+        self.assertLess(first.winfo_y() + first.winfo_height(), second.winfo_y())
+        self.assertLess(second.winfo_y() + second.winfo_height(), group.winfo_height())
+        for card in (first, second):
+            self.assertGreater(card.winfo_x(), 0)
+            self.assertLess(card.winfo_x() + card.winfo_width(), group.winfo_width())
+        buttons = [child for card in (first, second) for child in card.winfo_children()
                    if isinstance(child, ttk.Button)]
         self.assertEqual([button["text"] for button in buttons], ["Open Conf Control", "Open Subtitles"])
-        for button in buttons:
-            button.invoke()
+        for card, button in zip((first, second), buttons):
+            self.click(card)
             self.assertEqual(editor.page, button["text"].removeprefix("Open "))
             editor.navigation["Select Module"].invoke()
+            self.root.update()
+            self.click(button)
+            self.assertEqual(editor.page, button["text"].removeprefix("Open "))
+            editor.navigation["Select Module"].invoke()
+            self.root.update()
             self.assertEqual(editor.page, "Select Module")
