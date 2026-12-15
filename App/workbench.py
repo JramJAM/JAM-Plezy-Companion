@@ -176,31 +176,10 @@ def draw_icon(canvas, index, app):
 
 
 def palette_button(button, app):
-    # Keep the button's name even when only its image is visible.
-    hint = app.make(tk.Label, app.root, text=button["text"], font=app.typeface(),
-                    bg=app.colors.sidebar, fg=app.colors.sidebar_text, padx=6, pady=3,
-                    highlightthickness=1, highlightbackground=app.colors.sidebar_focus)
-    button.tooltip = hint
-
-    def show(event):
-        # Use the flexible gap beside the icon when there is room.
-        gap = button.master.grid_bbox(button.grid_info()["column"] - 1, 0)[2]
-        if gap >= hint.winfo_reqwidth() + 6:
-            hint.place(in_=button, rely=.5, x=-5, anchor="e")
-        else:
-            hint.place(in_=button, relx=.5, rely=1, y=3, anchor="n")
-        hint.lift()
-
     def activate(event):
-        hint.place_forget()
         button.invoke()
         return "break"
 
-    for event in ("<Enter>", "<FocusIn>"):
-        button.bind(event, show)
-    for event in ("<Leave>", "<FocusOut>", "<ButtonRelease-1>", "<Escape>", "<space>"):
-        button.bind(event, lambda _: hint.place_forget())
-    hint.bind("<Enter>", lambda _: hint.place_forget())
     button.bind("<Return>", activate)
 
     def refresh(event=None):

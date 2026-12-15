@@ -194,25 +194,35 @@ class ThemeTests(unittest.TestCase):
             root.update()
             self.assertLessEqual(tree.winfo_reqwidth(), initial)
 
-    def test_palette_name_hint_keyboard_and_click(self):
+    def test_palette_stays_icon_only_on_hover_and_focus_and_opens_picker(self):
         with self.running_editor() as editor:
             root, button = editor.root, editor.theme_button
             self.assertEqual(button["text"], "Themes")
             self.assertEqual(str(button["compound"]), "image")
             self.assertEqual(button.tk_focusNext(), editor.mode_button)
-            self.assertEqual(button.tooltip["text"], "Themes")
+
+            def visible_children():
+                return {w for w in root.winfo_children() if w.winfo_ismapped()}
+
+            before = visible_children()
+
+            def check_icon_only():
+                root.update()
+                self.assertEqual(str(button["compound"]), "image")
+                self.assertTrue(button["image"])
+                self.assertIsNone(editor.theme_picker)
+                self.assertEqual(visible_children(), before)
+
             button.event_generate("<Enter>")
-            root.update()
-            self.assertTrue(button.tooltip.winfo_ismapped())
+            check_icon_only()
             button.event_generate("<Leave>")
-            self.assertFalse(button.tooltip.winfo_ismapped())
             for key in ("Return", "space", None):
                 with self.subTest(key=key):
                     editor.mode_button.focus_force()
                     root.update()
                     button.focus_force()
-                    root.update()
-                    self.assertTrue(button.tooltip.winfo_ismapped())
+                    check_icon_only()
+                    self.assertTrue(button.instate(["focus"]))
                     if key:
                         button.event_generate(f"<{key}>")
                     else:
@@ -220,7 +230,6 @@ class ThemeTests(unittest.TestCase):
                         button.event_generate("<ButtonPress-1>", x=x, y=y)
                         button.event_generate("<ButtonRelease-1>", x=x, y=y)
                     root.update()
-                    self.assertFalse(button.tooltip.winfo_ismapped())
                     self.assertEqual(list(editor.theme_picker.cards), [None, *editor.appearance.themes])
                     editor.theme_picker.close()
                     root.update()
