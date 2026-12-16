@@ -56,6 +56,10 @@ Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/
 
 Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
 
+## Verify the color picker
+
+Open **Color themes** immediately left of the sun/moon button. Confirm that System Default is first, then compare each row's name, mode, description and five swatches with the catalog. Click a row or use the arrow keys, Home and End. Each choice should apply immediately. Done and Escape close the picker and keep the saved choice. Check keyboard focus and scrolling at larger text sizes and confirm that high contrast temporarily overrides custom colors.
+
 ## Update the theme catalog
 
 From a Modern Color Schemes checkout next to this repository, run `npm run catalog -- --only JAM-Plezy-Companion`. For a different location append `--checkout <path>` with the Companion root. Review the proposed catalog and its SHA-256. Append `--apply <reviewed-sha256>` to the same command to update both `assets/modern-color-schemes.json` and `tests/catalog.sha256`. Review the diff and run the application and privacy suites. The tests compare the full catalog with its digest and verify every theme loads in order from both portable layouts.

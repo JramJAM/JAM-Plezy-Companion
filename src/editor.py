@@ -151,6 +151,8 @@ class Editor:
     def describe_mode(self, event):
         if event.type in (tk.EventType.Leave, tk.EventType.FocusOut):
             text = ""
+        elif event.widget is self.theme_button:
+            text = "Color themes"
         elif self.appearance.resources.high_contrast:
             text = "High contrast is active"
         elif self.appearance.theme_id:

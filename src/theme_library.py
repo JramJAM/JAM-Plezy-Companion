@@ -38,6 +38,7 @@ class Theme:
     swatches: tuple[str, ...]
     roles: dict[str, str]
     scrim_opacity: float
+    description: str
 
 
 def parse_theme(item):
@@ -53,7 +54,9 @@ def parse_theme(item):
             or type(opacity) not in (int, float) or not 0 <= opacity <= 1):
         raise ValueError("Invalid theme metadata or swatches")
     roles = {role: swatches[item["roles"][role]] for role in TOKENS.values()}
-    return Theme(key, name, mode == "dark", tuple(swatches.values()), roles, opacity)
+    description = item.get("description")
+    return Theme(key, name, mode == "dark", tuple(swatches.values()), roles, opacity,
+                 description if isinstance(description, str) else "")
 
 
 def load_themes():

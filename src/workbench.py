@@ -57,16 +57,20 @@ def build_toolbar(editor, options):
         mark = app.make(tk.Frame, nav, height=3, bg=c.sidebar)
         mark.grid(row=1, column=column, sticky="ew", padx=4)
         editor.tab_marks[name] = mark
-    editor.theme_button = ttk.Button(nav, name="themes", text="Themes", compound="image", takefocus=True,
+    editor.theme_button = ttk.Button(nav, name="themes", text="Color themes", compound="image", takefocus=True,
                                      style="Flat.TButton", command=editor.open_themes)
-    editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=5)
+    editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=(5, 6), sticky="nsew")
     icon(editor.navigation["Select Module"], app, "home", navigation=True)
     palette_button(editor.theme_button, app)
     editor.mode_button = ttk.Button(nav, name="switch_mode", style="Mode.Flat.TButton", width=2,
                                     command=editor.toggle_mode)
-    editor.mode_button.grid(row=0, column=len(editor.pages) + 2)
+    editor.mode_button.grid(row=0, column=len(editor.pages) + 2, sticky="nsew")
+    for column in (len(editor.pages) + 1, len(editor.pages) + 2):
+        nav.columnconfigure(column, uniform="appearance")
+    editor.mode_button.grid_configure(padx=(0, 11))
     for event in ("<Enter>", "<FocusIn>", "<Leave>", "<FocusOut>"):
         editor.mode_button.bind(event, editor.describe_mode)
+        editor.theme_button.bind(event, editor.describe_mode)
 
     app.make(tk.Frame, body, height=1, bg=c.detail).pack(fill="x")
     bar = app.make(tk.Frame, body, bg=c.sidebar, padx=6, pady=2)
@@ -213,8 +217,9 @@ def palette_mask(size):
         thumb = hypot(x - 14, y - 14.6) - 3.8
         # Round the two corners where the thumb cutout meets the rim.
         distance = min(edge, thumb) - max(0, 4 - abs(edge - thumb)) ** 2 / 16
+        distance = min(distance, 1.5 - distance)
         for cx, cy in wells:
-            distance = min(distance, hypot(x - cx, y - cy) - 1.65)
+            distance = max(distance, 1.3 - hypot(x - cx, y - cy))
         return round(16 * min(1, max(0, .5 + scale * distance)))
 
     return [[coverage((x + .5) / scale, (y + .5) / scale) for x in range(size)] for y in range(size)]

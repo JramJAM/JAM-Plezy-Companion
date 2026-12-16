@@ -201,7 +201,7 @@ class ThemeTests(unittest.TestCase):
     def test_palette_stays_icon_only_on_hover_and_focus_and_opens_picker(self):
         with self.running_editor() as editor:
             root, button = editor.root, editor.theme_button
-            self.assertEqual(button["text"], "Themes")
+            self.assertEqual(button["text"], "Color themes")
             self.assertEqual(str(button["compound"]), "image")
             self.assertEqual(button.tk_focusNext(), editor.mode_button)
 
@@ -239,6 +239,28 @@ class ThemeTests(unittest.TestCase):
                     root.update()
             self.assertFalse(self.journal.exists())
 
+    def test_picker_keyboard_applies_immediately_and_keeps_selection(self):
+        with self.running_editor() as editor:
+            editor.open_themes()
+            picker = editor.theme_picker
+            editor.root.update()
+            keys = list(picker.cards)
+            picker.cards[None].focus_force()
+            editor.root.update()
+            self.assertEqual(editor.root.grab_current(), picker.window)
+            for action, key in (("Down", keys[1]), ("Home", None), ("End", keys[-1])):
+                picker.window.focus_get().event_generate(f"<{action}>")
+                editor.root.update()
+                self.assertEqual(editor.appearance.theme_id, key)
+                self.assertIs(picker.window.focus_get(), picker.cards[key])
+                row = picker.cards[key].master
+                self.assertGreaterEqual(row.winfo_rooty(), picker.canvas.winfo_rooty() - 1)
+            picker.window.event_generate("<Escape>")
+            editor.root.update()
+            self.assertIsNone(editor.theme_picker)
+            self.assertIsNone(editor.root.grab_current())
+            self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], keys[-1])
+
     def test_palette_tracks_scale_and_contrast(self):
         with self.running_editor() as editor:
             button = editor.theme_button
@@ -255,9 +277,9 @@ class ThemeTests(unittest.TestCase):
                 for image, ink, background in zip(button.icons[::2],
                                                   (c.sidebar_text, c.sidebar_disabled, c.pressed_text, c.selected),
                                                   (c.sidebar, c.sidebar, c.pressed, c.select)):
-                    self.assertEqual(image.get(size // 2, size // 2), channels(ink))
+                    self.assertEqual(image.get(int(size * .4), size // 2), channels(background))
                     self.assertEqual(image.get(0, 0), channels(background))
-                    self.assertEqual(image.get(round(size * .225), size // 2), channels(background))
+                    self.assertEqual(image.get(int(size * .225), int(size * .525)), channels(ink))
 
     def test_missing_invalid_and_replaced_catalog(self):
         sample = json.loads(BUNDLE.read_bytes())["themes"][0]
@@ -301,9 +323,9 @@ class ThemeTests(unittest.TestCase):
             picker = editor.theme_picker
             root.update()
             self.assertEqual(root.title(), "JAM Plezy Companion")
-            self.assertEqual(picker.window.title(), "Themes · JAM Plezy Companion")
+            self.assertEqual(picker.window.title(), "Color themes · JAM Plezy Companion")
             self.assertEqual(list(picker.cards), [None, *editor.appearance.themes])
-            self.assertTrue(picker.cards[None]["text"].startswith("✓"))
+            self.assertTrue(picker.cards[None].master.find_withtag("selected"))
             sw.open_key_recorder()
             style = ttk.Style(root)
             for key, theme in editor.appearance.themes.items():
@@ -315,11 +337,12 @@ class ThemeTests(unittest.TestCase):
                     self.assertEqual(editor.appearance.resources.dark, theme.dark)
                     self.assertTrue(editor.mode_button.instate(["!disabled"]))
                     self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], key)
-                    self.assertEqual([k for k, b in picker.cards.items() if b["text"].startswith("✓")], [key])
-                    image = picker.previews[key]
-                    for i, swatch in enumerate(theme.swatches):
-                        x = int((i + .5) * image.width() / len(theme.swatches))
-                        self.assertEqual(image.get(x, round(image.height() * .92)), channels(swatch))
+                    self.assertEqual([k for k, b in picker.cards.items() if b.master.find_withtag("selected")], [key])
+                    row = picker.cards[key].master
+                    self.assertEqual([row.itemcget(i, "fill") for i in row.find_withtag("swatch")],
+                                     list(theme.swatches))
+                    self.assertIn(theme.description, [row.itemcget(i, "text") for i in row.find_all()
+                                                      if row.type(i) == "text"])
                     for widget in (root, sw.window, sw.full, sw.compact, sw.key_recorder.window,
                                    picker.window, *editor.pages.values()):
                         self.assertEqual(widget["bg"], r["appBackground"])
@@ -410,7 +433,8 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(editor.switcher.window.attributes("-alpha"), 1)
             self.assertIsNone(app.theme)
             editor.theme_picker.cards[second].invoke()
-            self.assertTrue(editor.theme_picker.cards[second]["text"].startswith("✓"))
+            editor.root.update_idletasks()
+            self.assertTrue(editor.theme_picker.cards[second].master.find_withtag("selected"))
             self.assertEqual(editor.root["bg"], switched.system[0])
             self.windows.return_value = replace(switched, transparent=False)
             editor.apply_appearance()
