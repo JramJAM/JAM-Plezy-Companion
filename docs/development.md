@@ -58,7 +58,9 @@ Capture only the running program with synthetic content. Inspect every pixel are
 
 ## Verify the color picker
 
-Open **Color themes** immediately left of the sun/moon button. Confirm that System Default is first, then compare each row's name, mode, description and five swatches with the catalog. Click a row or use the arrow keys, Home and End. Each choice should apply immediately. Done and Escape close the picker and keep the saved choice. Check keyboard focus and scrolling at larger text sizes and confirm that high contrast temporarily overrides custom colors.
+Verify that the palette and mode buttons have matching hit areas and show a tooltip below each button on hover or keyboard focus. The icon shows the current appearance, including custom colors. A sun means light and a moon means dark. Check that switching to the opposite mode follows the desktop when it matches or remembers an override across restarts. During contrast, the mode button clears the override without disabling contrast.
+
+Open **Color themes** immediately left of the sun/moon button. Keep the subtitle visible and use the footer for notices. Check that Done and Escape return focus to the palette button. Confirm that System Default is first, then compare each row's name, mode, description and five swatches with the catalog. Click a row or use the arrow keys, Home and End. Each choice should apply immediately. Done and Escape close the picker and keep the saved choice. Check keyboard focus and scrolling at larger text sizes and confirm that high contrast temporarily overrides custom colors.
 
 ## Update the theme catalog
 

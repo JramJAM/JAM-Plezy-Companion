@@ -216,11 +216,19 @@ class ThemeTests(unittest.TestCase):
                 self.assertEqual(str(button["compound"]), "image")
                 self.assertTrue(button["image"])
                 self.assertIsNone(editor.theme_picker)
-                self.assertEqual(visible_children(), before)
+                self.assertEqual(visible_children() - {editor.mode_hint}, before)
+                self.assertEqual(editor.mode_hint["text"], "Color themes")
+                self.assertTrue(editor.mode_hint.winfo_ismapped())
+                self.assertGreater(editor.mode_hint.winfo_rooty(), button.winfo_rooty() + button.winfo_height())
+                mode = editor.mode_button
+                self.assertEqual(button.winfo_width(), mode.winfo_width())
+                self.assertEqual(button.winfo_height(), mode.winfo_height())
+                self.assertEqual(mode.winfo_x() - button.winfo_x() - button.winfo_width(), 6)
 
             button.event_generate("<Enter>")
             check_icon_only()
             button.event_generate("<Leave>")
+            self.assertFalse(editor.mode_hint.winfo_ismapped())
             for key in ("Return", "space", None):
                 with self.subTest(key=key):
                     editor.mode_button.focus_force()
@@ -236,8 +244,9 @@ class ThemeTests(unittest.TestCase):
                         button.event_generate("<ButtonRelease-1>", x=x, y=y)
                     root.update()
                     self.assertEqual(list(editor.theme_picker.cards), [None, *editor.appearance.themes])
-                    editor.theme_picker.close()
+                    editor.theme_picker.done.invoke()
                     root.update()
+                    self.assertIs(root.focus_get(), button)
             self.assertFalse(self.journal.exists())
 
     def test_picker_keyboard_applies_immediately_and_keeps_selection(self):
@@ -260,7 +269,14 @@ class ThemeTests(unittest.TestCase):
             editor.root.update()
             self.assertIsNone(editor.theme_picker)
             self.assertIsNone(editor.root.grab_current())
+            self.assertIs(editor.root.focus_get(), editor.theme_button)
             self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], keys[-1])
+            editor.open_themes()
+            editor.root.update()
+            self.assertIs(editor.root.focus_get(), editor.theme_picker.cards[keys[-1]])
+            editor.theme_picker.done.invoke()
+            editor.root.update()
+            self.assertIs(editor.root.focus_get(), editor.theme_button)
 
     def test_palette_tracks_scale_and_contrast(self):
         with self.running_editor() as editor:
@@ -394,11 +410,16 @@ class ThemeTests(unittest.TestCase):
                 button.event_generate("<ButtonRelease-1>", x=5, y=5)
                 self.assertIsNone(app.theme_id)
                 self.assertIs(app.resources.dark, not theme.dark)
+                self.assertEqual(button.icons[0].get(x, y), channels(app.colors.sidebar))
+                opposite = "dark" if target == "light" else "light"
+                self.assertEqual(button["text"], f"Switch to {opposite} mode")
                 self.assertEqual(app.dark_override, None if theme.dark != self.system.dark else not theme.dark)
             editor.select_theme(None)
             button.invoke()
             editor.open_themes()
             editor.root.update()
+            self.assertEqual(editor.theme_picker.note["text"], "Choose a theme to apply it immediately.")
+            self.assertIn("manual", editor.theme_picker.status["text"])
             self.assertFalse(editor.theme_picker.cards[None].master.find_withtag("selected"))
             editor.theme_picker.close()
         with self.running_editor() as editor:

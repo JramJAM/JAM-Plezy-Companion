@@ -31,6 +31,7 @@ def configure_styles(app):
                   foreground=[("disabled", c.sidebar_disabled if bg is c.sidebar else c.panel_disabled),
                               ("pressed", c.pressed_text), ("active", c.selected)],
                   background=[("disabled", bg), ("pressed", c.pressed), ("active", c.select)])
+    style.configure("Appearance.Flat.TButton", padding=(5, 5), anchor="center")
     style.configure("Pane.TButton", anchor="w", font=app.typeface(11))
     selected = c.accent if contrast(c.accent, c.sidebar) >= 4.5 else c.sidebar_focus
     style.configure("Tab.Flat.TButton", padding=(15, 7), font=app.typeface(11))
@@ -58,14 +59,14 @@ def build_toolbar(editor, options):
         mark.grid(row=1, column=column, sticky="ew", padx=4)
         editor.tab_marks[name] = mark
     editor.theme_button = ttk.Button(nav, name="themes", text="Color themes", compound="image", takefocus=True,
-                                     style="Flat.TButton", command=editor.open_themes)
-    editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=(5, 6), sticky="nsew")
+                                     style="Appearance.Flat.TButton", command=editor.open_themes)
+    editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=(5, 6))
     icon(editor.navigation["Select Module"], app, "home", navigation=True)
     appearance_button(editor.theme_button, app, palette_mask)
-    editor.mode_button = ttk.Button(nav, name="switch_mode", style="Flat.TButton", compound="image",
+    editor.mode_button = ttk.Button(nav, name="switch_mode", style="Appearance.Flat.TButton", compound="image",
                                     command=editor.toggle_mode)
     appearance_button(editor.mode_button, app, lambda size: mode_mask(size, not app.resources.dark))
-    editor.mode_button.grid(row=0, column=len(editor.pages) + 2, sticky="nsew")
+    editor.mode_button.grid(row=0, column=len(editor.pages) + 2)
     for column in (len(editor.pages) + 1, len(editor.pages) + 2):
         nav.columnconfigure(column, uniform="appearance")
     editor.mode_button.grid_configure(padx=(0, 11))
@@ -86,7 +87,8 @@ def build_toolbar(editor, options):
         event.widget.configure(wraplength=max(100, available))
 
     editor.active_label.bind("<Configure>", wrap_selection)
-    editor.mode_hint = editor.label(bar, "", bg=c.sidebar, color=c.sidebar_text)
+    editor.mode_hint = editor.label(editor.root, "", bg=c.panel, color=c.panel_text)
+    editor.mode_hint.configure(padx=8, pady=4, relief="solid", borderwidth=1)
     editor.update_mode_button()
     switcher = ttk.Button(bar, text="Floating switcher", style="Flat.TButton", command=editor.open_switcher)
     editor.launch_button = ttk.Button(bar, style="Flat.TButton", text="Launch Plezy", command=editor.open_plezy)
@@ -191,7 +193,7 @@ def appearance_button(button, app, mask_for):
 
     def refresh(event=None):
         c = app.colors
-        size = max(18, round(app.typeface().metrics("linespace") * 1.2))
+        size = max(19, round(app.typeface().metrics("linespace") * 19 / 17))
         mask = mask_for(size)
 
         def render(ink, background):

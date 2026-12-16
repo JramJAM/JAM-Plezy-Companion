@@ -121,6 +121,7 @@ class Editor:
             self.theme_picker.refresh()
 
     def open_themes(self):
+        self.mode_hint.place_forget()
         if self.theme_picker:
             self.theme_picker.window.lift()
             self.theme_picker.cards[self.appearance.theme_id].focus_set()
@@ -159,7 +160,11 @@ class Editor:
             text = self.mode_button["text"]
         if text:
             self.mode_hint.configure(text=text)
-            self.mode_hint.place(in_=self.active_label, relwidth=1, relheight=1)
+            button = event.widget
+            x = button.winfo_rootx() - self.root.winfo_rootx() + button.winfo_width()
+            y = button.winfo_rooty() - self.root.winfo_rooty() + button.winfo_height() + 4
+            self.mode_hint.place(x=min(x, self.root.winfo_width()), y=y, anchor="ne")
+            self.mode_hint.lift()
         else:
             self.mode_hint.place_forget()
 

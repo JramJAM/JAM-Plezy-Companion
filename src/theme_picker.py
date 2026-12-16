@@ -32,11 +32,16 @@ class ThemePicker:
         y = max(top + 32, min(bottom - height, editor.root.winfo_rooty() + (editor.root.winfo_height() - height) // 2))
         window.geometry(f"{width}x{height}+{x}+{y}")
         editor.label(window, "Color themes", size=17, bold=True).pack(anchor="w", padx=22, pady=(16, 0))
-        self.note = editor.label(window, "", color=editor.colors.muted)
+        self.note = editor.label(window, "Choose a theme to apply it immediately.", color=editor.colors.muted)
         self.note.configure(justify="left")
         self.note.pack(anchor="w", padx=22, pady=(2, 10))
-        self.done = ttk.Button(window, text="Done", command=self.close, style="Accent.TButton")
-        self.done.pack(side="bottom", anchor="e", padx=22, pady=(10, 16))
+        footer = app.make(tk.Frame, window, bg=editor.colors.bg)
+        footer.pack(side="bottom", fill="x", padx=22, pady=(10, 16))
+        self.done = ttk.Button(footer, text="Done", command=self.close, style="Accent.TButton")
+        self.done.pack(side="right")
+        self.status = editor.label(footer, "", color=editor.colors.muted)
+        self.status.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.status.bind("<Configure>", lambda e: self.status.configure(wraplength=max(100, e.width - 8)))
 
         self.canvas = canvas = app.make(tk.Canvas, window, bg=editor.colors.bg, highlightthickness=0)
         bar = ttk.Scrollbar(window, command=canvas.yview)
@@ -197,8 +202,8 @@ class ThemePicker:
         elif not self.app.themes:
             note = f"Custom themes are unavailable. System Default follows {desktop_style.SYSTEM_NAME}."
         else:
-            note = "Choose a theme to apply it immediately."
-        self.note.configure(text=note)
+            note = ""
+        self.status.configure(text=note)
         left, top, right, bottom = work_area(self.window if self.window.winfo_viewable() else self.editor.root)
         line = self.app.typeface().metrics("linespace")
         self.window.minsize(min(right - left - 32, max(320, line * 16)), min(bottom - top - 72, 200 + line * 8))
