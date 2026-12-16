@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from appearance import Colors, desktop_style, channels, contrast, read_resources
 from editor import Editor
+from workbench import mode_mask
 from presets import Store
 import theme_dialogs
 from theme_library import BUNDLE, SYSTEM, TOKENS, load_themes
@@ -382,6 +383,13 @@ class ThemeTests(unittest.TestCase):
                 target = "light" if theme.dark else "dark"
                 button.event_generate("<Enter>")
                 self.assertEqual(editor.mode_hint["text"], f"Switch to {target} mode")
+                # Verify the actual image, independently of the opposite action in the hint.
+                image = button.icons[0]
+                expected = mode_mask(image.width(), sun=not theme.dark)
+                other = mode_mask(image.width(), sun=theme.dark)
+                x, y = next((x, y) for y, row in enumerate(expected) for x, alpha in enumerate(row)
+                            if alpha == 16 and other[y][x] == 0)
+                self.assertEqual(image.get(x, y), channels(app.colors.sidebar_text))
                 button.event_generate("<ButtonPress-1>", x=5, y=5)
                 button.event_generate("<ButtonRelease-1>", x=5, y=5)
                 self.assertIsNone(app.theme_id)

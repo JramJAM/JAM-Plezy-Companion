@@ -64,7 +64,7 @@ def build_toolbar(editor, options):
     appearance_button(editor.theme_button, app, palette_mask)
     editor.mode_button = ttk.Button(nav, name="switch_mode", style="Flat.TButton", compound="image",
                                     command=editor.toggle_mode)
-    appearance_button(editor.mode_button, app, lambda size: mode_mask(size, app.resources.dark))
+    appearance_button(editor.mode_button, app, lambda size: mode_mask(size, not app.resources.dark))
     editor.mode_button.grid(row=0, column=len(editor.pages) + 2, sticky="nsew")
     for column in (len(editor.pages) + 1, len(editor.pages) + 2):
         nav.columnconfigure(column, uniform="appearance")
