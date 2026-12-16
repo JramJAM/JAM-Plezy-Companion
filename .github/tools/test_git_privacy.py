@@ -1,4 +1,4 @@
-"""Exercise public main synchronization and privacy hooks with synthetic settings and local remotes."""
+"""Exercise main synchronization and privacy hooks with synthetic settings and local remotes."""
 
 import json
 import os
@@ -236,7 +236,8 @@ class MainSyncTests(GitFixture):
         self.start = self.git("rev-parse", "HEAD")
         self.remote = self.git("remote", "get-url", "origin")
         self.account = sync_main.REPO.split("/")[0]
-        self.metadata = dict(node_id=sync_main.REPO_ID, full_name=sync_main.REPO, visibility="public",
+        self.metadata = dict(node_id=sync_main.REPO_ID, full_name=sync_main.REPO, visibility="public", private=False,
+                             permissions={"push": True},
                              default_branch="main", archived=False)
         run = sync_main.run
 
@@ -257,6 +258,17 @@ class MainSyncTests(GitFixture):
         other = self.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "Remote change")
         self.git("push", "origin", f"{other}:refs/heads/main")
         return other
+
+    def test_visibility_changes_preserve_sync(self):
+        for visibility in ("private", "public"):
+            self.metadata.update(visibility=visibility, private=visibility == "private")
+            remote = self.advance_remote()
+            sync_main.sync()
+            self.assertEqual(self.git("rev-parse", "HEAD"), remote)
+            self.git("commit", "--allow-empty", "-m", "Reviewed update")
+            current = self.git("rev-parse", "HEAD")
+            sync_main.sync(current)
+            self.assertEqual(self.git("rev-parse", "origin/main"), current)
 
     def test_only_reviewed_main_is_published(self):
         self.git("commit", "--allow-empty", "-m", "Reviewed update")
@@ -301,10 +313,11 @@ class MainSyncTests(GitFixture):
         with self.assertRaisesRegex(SystemExit, "account"):
             sync_main.sync()
         self.account = sync_main.REPO.split("/")[0]
-        self.metadata["visibility"] = "private"
-        with self.assertRaisesRegex(SystemExit, "public"):
-            sync_main.sync()
-        self.metadata["visibility"] = "public"
+        for change in (dict(visibility="private"), dict(private=True), dict(visibility="internal"),
+                       dict(node_id="other"), dict(permissions={"push": False})):
+            with self.subTest(change=change), patch.dict(self.metadata, change):
+                with self.assertRaisesRegex(SystemExit, "active JAM"):
+                    sync_main.sync()
         self.git("remote", "set-url", "--push", "origin", "other")
         with self.assertRaisesRegex(SystemExit, "origin URL"):
             sync_main.sync()

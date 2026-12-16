@@ -1,4 +1,4 @@
-"""Sync the owner's public main branch at task boundaries. Never stage or commit files."""
+"""Sync the owner's main branch at task boundaries. Never stage or commit files."""
 
 import argparse
 import json
@@ -40,14 +40,17 @@ def check_checkout():
         raise SystemExit("Expected only the reviewed public history. Check for a shallow clone or unrelated history.")
 
 
-def check_public_repo():
+def check_repository():
     account = json.loads(run("gh", "api", "user"))
     if account["login"] != REPO.split("/")[0]:
         raise SystemExit("Sync requires the repository owner's GitHub account.")
     repo = json.loads(run("gh", "api", f"repos/{REPO}"))
-    if (repo["node_id"] != REPO_ID or repo["full_name"] != REPO or repo["visibility"] != "public"
+    if (repo["node_id"] != REPO_ID or repo["full_name"] != REPO
+            or repo["visibility"] not in ("public", "private")
+            or repo.get("private") is not (repo["visibility"] == "private")
+            or repo.get("permissions", {}).get("push") is not True
             or repo["default_branch"] != "main" or repo["archived"]):
-        raise SystemExit("Expected the active public JAM Plezy Companion repository with default branch main.")
+        raise SystemExit("Expected the active JAM Plezy Companion repository with push access and default branch main.")
 
 
 def check_hooks():
@@ -70,7 +73,7 @@ def fetch():
 
 def sync(reviewed=None):
     check_checkout()
-    check_public_repo()
+    check_repository()
     ahead, behind = fetch()
     if ahead and behind:
         raise SystemExit("Local and remote main have diverged. Both histories were preserved.")
@@ -90,7 +93,7 @@ def sync(reviewed=None):
         if not emails or any(not address.lower().endswith("@users.noreply.github.com") for address in emails):
             raise SystemExit("Automatic sync stopped. Check outgoing author and committer email privacy.")
         check_checkout()
-        check_public_repo()
+        check_repository()
         # Pin the exact reviewed object. A concurrent commit must wait for its own review.
         git("push", "--no-follow-tags", "--recurse-submodules=no", "origin", f"{reviewed}:{MAIN}")
         check_checkout()
