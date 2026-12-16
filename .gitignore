@@ -15,7 +15,7 @@ __pycache__/
 *.json
 *.json.*
 *.json~
-!/App/modern-color-schemes.json
+!/assets/modern-color-schemes.json
 *.conf
 *.conf.*
 *.conf~

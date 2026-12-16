@@ -150,7 +150,15 @@ def profile_values(profile, editor):
     return re.compile("|".join(patterns) or r"(?!)", re.MULTILINE), texts
 
 
-def check_text(text, values, previous=""):
+def reviewed_catalog_move(path, oid):
+    # The original public catalog contains everyday words that can also be preset names.
+    # Compare raw Git bytes, including encoding and line endings, without trusting disk.
+    if path != "assets/modern-color-schemes.json" or oid != "58e2f24991ef2fe04b4378e2145b2fc97f6d1c53":
+        return False
+    return git("cat-file", "blob", oid) == git("cat-file", "blob", REVIEWED + ":App/modern-color-schemes.json")
+
+
+def check_text(text, values, previous="", *, catalog_move=False):
     pattern, texts = values
     content = normalize(text)
     if any(value in content for value in texts):
@@ -161,7 +169,7 @@ def check_text(text, values, previous=""):
         content = normalize("\n".join(added))
     if PRIVATE_TEXT.search(content):
         raise SystemExit("Git blocked a possible credential or local profile path.")
-    if pattern.search(content):
+    if pattern.search(content) and not catalog_move:
         raise SystemExit("Git blocked a possible private preset or TailShots destination.")
 
 
@@ -205,7 +213,7 @@ def check_changes(values, commit=None):
     fields = iter(fields)
     for header in fields:
         path = next(fields).decode()
-        if path != "App/modern-color-schemes.json" and re.search(
+        if path != "assets/modern-color-schemes.json" and re.search(
                 r"\.(?:json|conf)(?:[.~]|$)|\.(?:bak|old)$", path, re.I):
             raise SystemExit("Git blocked a settings or backup file.")
         _, mode, old, new, _ = header.decode().split()
@@ -227,7 +235,8 @@ def check_changes(values, commit=None):
                 raise SystemExit("Git blocked a possible copy of application settings.")
         if not old.strip("0"):
             check_text(path, values)
-        check_text(content, values, blob(old) if old.strip("0") else "")
+        check_text(content, values, blob(old) if old.strip("0") else "",
+                   catalog_move=not old.strip("0") and reviewed_catalog_move(path, new))
 
 
 def check_push(values):

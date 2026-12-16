@@ -5,7 +5,9 @@ from pathlib import Path
 import re
 
 
-BUNDLE = Path(__file__).resolve().parents[1] / "App" / "modern-color-schemes.json"
+MODULE_DIR = Path(__file__).resolve().parent
+ASSETS = MODULE_DIR.parent / "assets" if MODULE_DIR.name == "src" else MODULE_DIR
+BUNDLE = ASSETS / "modern-color-schemes.json"
 SYSTEM = "system-default"
 
 # Keep the widget vocabulary independent of the collection's schema.

@@ -19,6 +19,28 @@ import git_privacy
 GUARD = Path(__file__).resolve().with_name("git_privacy.py")
 
 
+class CatalogMoveTests(unittest.TestCase):
+    def test_only_exact_reviewed_catalog_can_retain_existing_labels(self):
+        path = "assets/modern-color-schemes.json"
+        oid = "58e2f24991ef2fe04b4378e2145b2fc97f6d1c53"
+        source = b'{"name":"fixture-label"}'
+        values = (re.compile("fixture-label"), set())
+        with patch.object(git_privacy, "git", side_effect=[source, source]) as read:
+            moved = git_privacy.reviewed_catalog_move(path, oid)
+            self.assertTrue(moved)
+            self.assertEqual(read.call_args.args, ("cat-file", "blob",
+                                                  git_privacy.REVIEWED + ":App/modern-color-schemes.json"))
+        git_privacy.check_text(source.decode(), values, catalog_move=moved)
+        with self.assertRaises(SystemExit):
+            git_privacy.check_text(source.decode(), (values[0], {"fixture-label"}), catalog_move=moved)
+        with patch.object(git_privacy, "git", side_effect=[source + b" ", source]):
+            changed = git_privacy.reviewed_catalog_move(path, oid)
+        for exception in (changed, git_privacy.reviewed_catalog_move("other.txt", oid),
+                          git_privacy.reviewed_catalog_move(path, "0" * 40)):
+            with self.assertRaises(SystemExit):
+                git_privacy.check_text(source.decode() + " ", values, catalog_move=exception)
+
+
 class LinuxProfiles(unittest.TestCase):
     def test_only_reviewed_gtk_attributes_are_excluded_from_label_matches(self):
         source = "return rgb(round(c * 255) for c in (value.first, value.second, value.third))"
@@ -140,13 +162,24 @@ class GitFixture(unittest.TestCase):
 class GitPrivacyTests(GitFixture):
     def test_ignored_exports_and_renamed_settings(self):
         ignored = ["shared_preferences.json", "App/changes.json.bak", "previous-mpv-settings.json",
-                   "copy/renamed.json", "mpv.conf", "App/modern-color-schemes.json.old"]
-        result = self.git("check-ignore", "--no-index", *ignored, "App/modern-color-schemes.json")
+                   "copy/renamed.json", "mpv.conf", "App/modern-color-schemes.json",
+                   "assets/modern-color-schemes.json.old", "assets/settings.json"]
+        result = self.git("check-ignore", "--no-index", *ignored, "assets/modern-color-schemes.json")
         self.assertEqual(result.splitlines(), ignored)
         self.env.update(APPDATA=str(self.repo), LOCALAPPDATA=str(self.repo))
         (self.repo / "notes.txt").write_text(self.preferences.read_text())
         self.git("add", "notes.txt")
         self.git("commit", "-m", "Add notes", blocked=True)
+
+    def test_catalog_exception_still_blocks_settings(self):
+        catalog = self.repo / "assets/modern-color-schemes.json"
+        catalog.parent.mkdir()
+        catalog.write_text('{"schemaVersion": 2, "themes": []}')
+        self.git("add", str(catalog))
+        self.git("commit", "-m", "Add sample catalog")
+        catalog.write_text('{"mpv_config_presets": []}')
+        self.git("add", str(catalog))
+        self.git("commit", "-m", "Replace catalog with settings", blocked=True)
 
     def test_unreviewed_images_and_native_preset_lists(self):
         image = self.repo / "docs/screenshots/sample.png"

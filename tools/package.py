@@ -69,8 +69,10 @@ def collect(tree, linux=False):
         if b"src" in entry or b"App" not in entry:
             raise ValueError("Check the portable launcher paths.")
     files = {launcher: entry, "App/README.md": manual}
+    # Earlier source revisions kept the catalog inside the portable layout.
+    catalog = "assets/" if git("ls-tree", tree, "assets/modern-color-schemes.json") else "App/"
     for name in (LINUX if linux else RUNTIME):
-        folder = "App/" if name == "modern-color-schemes.json" else source
+        folder = catalog if name == "modern-color-schemes.json" else source
         files["App/" + name] = read(folder + name)
     for path in sorted(SCREENSHOTS):
         files["App/" + path] = read(path)

@@ -11,7 +11,7 @@ Start a branch from current `main`. Use Python 3.10 or newer with Tk. There are 
 ## Project map
 
 - Edit Python and the Linux icon in `src/`. The desktop adapter selects the platform. Keep platform imports separate and route settings through Store.
-- The single theme catalog stays at `App/modern-color-schemes.json` because the privacy guard permits only that JSON path. Both development and portable copies use it.
+- The single theme catalog stays at `assets/modern-color-schemes.json` because the privacy guard permits only that JSON path. Packaging copies it into `App/` for both platforms.
 - Keep `pyproject.toml` and `uv.lock` together at the root. Run the suites under `tests/` and the separate privacy checks listed in the [development guide](docs/development.md).
 - `tools/package.py` reads a Git revision. Use a committed branch tip or the reviewed staged tree. It excludes local environments, tests, developer tools and the other platform's modules.
 

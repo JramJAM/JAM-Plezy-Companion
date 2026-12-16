@@ -60,7 +60,7 @@ Capture only the running program with synthetic content. Inspect every pixel are
 
 Run `python -I -B tools/package.py --stage` on Windows or `python3 -I -B tools/package.py --stage --linux` on Linux. The default destinations are `dist/windows/JAM Plezy Companion` and `dist/linux/JAM Plezy Companion`. Choose a fresh parent with `--output` if a copy exists. Both commands read HEAD by default. Use `--revision` with a reviewed tree to test uncommitted changes. Keep the whole staged folder together and launch it with the disposable fixture above.
 
-The checkout launchers use `src/`. The builder redirects them to `App/` in the staged and archived copies. The theme catalog stays under `App/` in both layouts. Archive builds default to `dist/packages/`.
+The checkout launchers use `src/`. The builder redirects them to `App/` in the staged and archived copies. The builder copies `assets/modern-color-schemes.json` into `App/` beside the packaged theme loader. Archive builds default to `dist/packages/`.
 
 ## Build and check the Linux archive
 

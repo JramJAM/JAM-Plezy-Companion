@@ -15,7 +15,7 @@ class PortableTests(unittest.TestCase):
     def test_stage_each_platform(self):
         def read_tree(command, *args):
             if command == "ls-tree":
-                return b"src/editor.py"
+                return args[-1].encode() if (ROOT / args[-1]).is_file() else b""
             return (ROOT / args[-1].split(":", 1)[1]).read_bytes()
 
         for linux in (False, True):
@@ -33,5 +33,10 @@ class PortableTests(unittest.TestCase):
                 self.assertEqual((app / "windows.py").exists(), not linux)
                 for name in ("editor.py", "modern-color-schemes.json", "README.md"):
                     self.assertTrue((app / name).is_file())
+                loader = importlib.util.spec_from_file_location("staged_themes", app / "theme_library.py")
+                themes = importlib.util.module_from_spec(loader)
+                loader.loader.exec_module(themes)
+                self.assertEqual(themes.BUNDLE, app / "modern-color-schemes.json")
+                self.assertEqual(len(themes.load_themes()), 22)
                 with self.assertRaises(FileExistsError):
                     portable.stage(files, Path(tmp))
