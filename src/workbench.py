@@ -61,9 +61,10 @@ def build_toolbar(editor, options):
                                      style="Flat.TButton", command=editor.open_themes)
     editor.theme_button.grid(row=0, column=len(editor.pages) + 1, padx=(5, 6), sticky="nsew")
     icon(editor.navigation["Select Module"], app, "home", navigation=True)
-    palette_button(editor.theme_button, app)
-    editor.mode_button = ttk.Button(nav, name="switch_mode", style="Mode.Flat.TButton", width=2,
+    appearance_button(editor.theme_button, app, palette_mask)
+    editor.mode_button = ttk.Button(nav, name="switch_mode", style="Flat.TButton", compound="image",
                                     command=editor.toggle_mode)
+    appearance_button(editor.mode_button, app, lambda size: mode_mask(size, app.resources.dark))
     editor.mode_button.grid(row=0, column=len(editor.pages) + 2, sticky="nsew")
     for column in (len(editor.pages) + 1, len(editor.pages) + 2):
         nav.columnconfigure(column, uniform="appearance")
@@ -181,7 +182,7 @@ def draw_icon(canvas, index, app):
     draw()
 
 
-def palette_button(button, app):
+def appearance_button(button, app, mask_for):
     def activate(event):
         button.invoke()
         return "break"
@@ -191,7 +192,7 @@ def palette_button(button, app):
     def refresh(event=None):
         c = app.colors
         size = max(18, round(app.typeface().metrics("linespace") * 1.2))
-        mask = palette_mask(size)
+        mask = mask_for(size)
 
         def render(ink, background):
             shades = [blend(background, ink, i / 16) for i in range(17)]
@@ -205,6 +206,29 @@ def palette_button(button, app):
 
     app.root.bind("<<AppearanceChanged>>", refresh, add="+")
     refresh()
+
+
+def mode_mask(size, sun):
+    """Rasterize the shared 24-unit, two-unit stroke icons with rounded tips."""
+    scale = size / 24
+
+    def coverage(x, y):
+        if sun:
+            x, y = sorted((abs(x - 12), abs(y - 12)))
+            diagonal = min(7.07, max(6, (x + y) / 2))
+            distance = min(abs(hypot(x, y) - 4), hypot(x, y - min(10, max(8, y))),
+                           hypot(x - diagonal, y - diagonal))
+        else:
+            # Both circular arcs join at (11.2, 3) and (21, 12.8).
+            distance = min(hypot(x - 11.2, y - 3), hypot(x - 21, y - 12.8))
+            for radius, center in ((9, 11.964), (7, 16.8)):
+                dx, dy = x - center, y - (24 - center)
+                length = hypot(dx, dy)
+                if dx - dy <= (8.2 - 2 * (center - 12)) * length / radius:
+                    distance = min(distance, abs(length - radius))
+        return round(16 * min(1, max(0, .5 + scale * (1 - distance))))
+
+    return [[coverage((x + .5) / scale, (y + .5) / scale) for x in range(size)] for y in range(size)]
 
 
 def palette_mask(size):

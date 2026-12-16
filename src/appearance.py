@@ -149,7 +149,7 @@ class Appearance:
         self.source = desktop_style.AppearanceSource(root)
         self.themes = load_themes()
         self.theme_id = choice if isinstance(choice, str) and choice in self.themes else None
-        self.dark_override = None
+        self.dark_override = (choice == 'manual-dark') if choice in ('manual-dark', 'manual-light') else None
         self.resources, self.theme = self.resolve()
         self.colors = Colors(self.resources, self.theme)
         self.bindings = weakref.WeakKeyDictionary()
@@ -203,8 +203,6 @@ class Appearance:
                   lightcolor=[("pressed", colors.pressed_text)], darkcolor=[("pressed", colors.pressed_text)],
                   bordercolor=[("disabled", colors.border), ("focus", colors.focus)],
                   focuscolor=[("pressed", colors.pressed_text), ("active", colors.selected)])
-        style.configure("Mode.Flat.TButton", font=(desktop_style.SYMBOL_FAMILY, self.source.font_size(16, res.scale)),
-                        padding=(8, 0), anchor="center")
         style.configure("Accent.TButton", background=colors.button, foreground=colors.button_text,
                         focuscolor=colors.button_text, lightcolor=colors.button, darkcolor=colors.button,
                         bordercolor=colors.strong)
@@ -334,9 +332,7 @@ class Appearance:
         theme = self.themes.get(self.theme_id)
         if theme and not resources.high_contrast:
             return replace(resources, dark=theme.dark), theme
-        if resources.dark == self.dark_override:
-            self.dark_override = None
-        elif self.dark_override is not None and not resources.high_contrast:
+        if self.dark_override is not None and resources.dark != self.dark_override and not resources.high_contrast:
             resources = replace(resources, dark=self.dark_override, background=resources.foreground,
                                 foreground=resources.background)
         return resources, None

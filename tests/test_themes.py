@@ -373,40 +373,41 @@ class ThemeTests(unittest.TestCase):
             self.assertTrue(sw.compact.winfo_ismapped())
             self.assertEqual(sw.compact["bg"], editor.colors.bg)
 
-    def test_left_click_restores_system_then_toggles_session_mode(self):
+    def test_mode_action_custom_restart_and_contrast(self):
         with self.running_editor() as editor:
             button = editor.mode_button
             app = editor.appearance
-
-            def click():
+            for custom, theme in app.themes.items():
+                editor.select_theme(custom)
+                target = "light" if theme.dark else "dark"
+                button.event_generate("<Enter>")
+                self.assertEqual(editor.mode_hint["text"], f"Switch to {target} mode")
                 button.event_generate("<ButtonPress-1>", x=5, y=5)
                 button.event_generate("<ButtonRelease-1>", x=5, y=5)
-
-            custom = next(iter(app.themes))
-            editor.select_theme(custom)
-            self.assertTrue(button.instate(["!disabled"]))
-            button.event_generate("<Enter>")
-            self.assertEqual(editor.mode_hint["text"], "Restore System Default")
-            button.event_generate("<Button-3>")
-            self.assertEqual(app.theme_id, custom)
-            click()
-            self.assertIsNone(editor.theme_picker)
-            self.assertIsNone(app.theme_id)
+                self.assertIsNone(app.theme_id)
+                self.assertIs(app.resources.dark, not theme.dark)
+                self.assertEqual(app.dark_override, None if theme.dark != self.system.dark else not theme.dark)
+            editor.select_theme(None)
+            button.invoke()
+            editor.open_themes()
+            editor.root.update()
+            self.assertFalse(editor.theme_picker.cards[None].master.find_withtag("selected"))
+            editor.theme_picker.close()
+        with self.running_editor() as editor:
+            app = editor.appearance
+            self.assertIs(app.resources.dark, not self.system.dark)
+            editor.mode_button.invoke()
             self.assertIsNone(app.dark_override)
             self.assertEqual(app.resources, self.system)
-            self.assertTrue(button.instate(["!disabled"]))
-            self.assertEqual(json.loads(self.journal.read_bytes())["appearance_theme"], SYSTEM)
-
-            with patch.object(editor.store, "set_theme") as save:
-                click()
-                self.assertNotEqual(app.resources.dark, self.system.dark)
-                click()
-                self.assertIsNone(app.dark_override)
-                self.assertEqual(app.resources, self.system)
-                save.assert_not_called()
-        with self.running_editor() as editor:
-            self.assertIsNone(editor.appearance.theme_id)
-            self.assertTrue(editor.mode_button.instate(["!disabled"]))
+            self.assertEqual(editor.store.local["appearance_theme"], SYSTEM)
+            editor.select_theme(next(iter(app.themes)))
+            self.windows.return_value = replace(self.system, high_contrast=True)
+            editor.apply_appearance()
+            self.assertEqual(editor.mode_button["text"], "Use system default")
+            editor.mode_button.invoke()
+            self.assertTrue(app.resources.high_contrast)
+            self.assertIsNone(app.theme_id)
+            self.assertEqual(editor.store.local["appearance_theme"], SYSTEM)
 
     def test_restart_contrast_override_and_restore_system(self):
         first, second = list(load_themes())[:2]

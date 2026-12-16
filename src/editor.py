@@ -127,10 +127,12 @@ class Editor:
         else:
             self.theme_picker = ThemePicker(self)
 
-    def select_theme(self, theme_id):
+    def select_theme(self, theme_id, *, manual=None):
         if not isinstance(theme_id, str) or theme_id not in self.appearance.themes:
             theme_id = None
         choice = theme_id or SYSTEM
+        if manual is not None:
+            choice = "manual-dark" if manual else "manual-light"
         if choice != self.store.local.get("appearance_theme", SYSTEM):
             try:
                 self.store.set_theme(choice)
@@ -139,13 +141,13 @@ class Editor:
                 messagebox.showerror("Could not save theme", str(error), parent=owner)
                 return
         self.appearance.theme_id = theme_id
-        self.appearance.dark_override = None
+        self.appearance.dark_override = manual
         self.apply_appearance(selection_changed=True)
 
     def update_mode_button(self):
         resources = self.appearance.resources
-        self.mode_button.configure(text="☾" if resources.dark else "☀")
-        self.mode_button.state(["disabled" if resources.high_contrast else "!disabled"])
+        target = "light" if resources.dark else "dark"
+        self.mode_button.configure(text="Use system default" if resources.high_contrast else f"Switch to {target} mode")
         self.mode_hint.place_forget()
 
     def describe_mode(self, event):
@@ -153,13 +155,8 @@ class Editor:
             text = ""
         elif event.widget is self.theme_button:
             text = "Color themes"
-        elif self.appearance.resources.high_contrast:
-            text = "High contrast is active"
-        elif self.appearance.theme_id:
-            text = "Restore System Default"
         else:
-            mode = "light" if self.appearance.resources.dark else "dark"
-            text = f"Switch to {mode} mode for this session"
+            text = self.mode_button["text"]
         if text:
             self.mode_hint.configure(text=text)
             self.mode_hint.place(in_=self.active_label, relwidth=1, relheight=1)
@@ -167,13 +164,9 @@ class Editor:
             self.mode_hint.place_forget()
 
     def toggle_mode(self):
-        if self.appearance.resources.high_contrast:
-            return
-        if self.appearance.theme_id:
-            self.select_theme(None)
-            return
-        self.appearance.dark_override = not self.appearance.resources.dark
-        self.apply_appearance()
+        target = not self.appearance.resources.dark
+        system = self.appearance.system_resources
+        self.select_theme(None, manual=None if system.high_contrast or target == system.dark else target)
 
     def build(self):
         root = self.root

@@ -181,7 +181,7 @@ class ThemePicker:
                 rounded(row, left, top, left + chip, top + 2 * unit, 5,
                         fill=color, outline=colors.strong, tags="swatch")
                 left += chip + 3
-            if key == app.theme_id:
+            if key == app.theme_id and app.dark_override is None:
                 cx, cy = right - check // 2 - 12, height // 2
                 r = check / 2
                 row.create_oval(cx - r, cy - r, cx + r, cy + r, fill=colors.select, outline="", tags="selected")
@@ -192,6 +192,8 @@ class ThemePicker:
     def refresh(self):
         if self.app.system_resources.high_contrast:
             note = "Your choice takes effect when you turn off high contrast."
+        elif self.app.dark_override is not None:
+            note = "A manual light or dark mode is active."
         elif not self.app.themes:
             note = f"Custom themes are unavailable. System Default follows {desktop_style.SYSTEM_NAME}."
         else:
