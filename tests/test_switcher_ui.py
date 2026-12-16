@@ -5,7 +5,7 @@ import tempfile
 import tkinter as tk
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from desktop import KeyboardShortcut, MOD_CONTROL, MOD_SHIFT, WINDOWS
 from editor import Editor
 from presets import Store

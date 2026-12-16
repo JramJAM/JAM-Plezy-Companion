@@ -1,8 +1,8 @@
 @echo off
 setlocal DisableDelayedExpansion
 for %%F in (editor appearance windows_appearance config_view desktop live presets settings_validation show_library shows subtitles switcher theme_dialogs theme_library theme_picker viewport windows workbench) do (
-    if not exist "%~dp0App\%%F.py" (
-        echo A required file is missing. Extract the entire ZIP and keep App beside this launcher.
+    if not exist "%~dp0src\%%F.py" (
+        echo A required file is missing. Restore the checkout and keep src beside this launcher.
         pause
         exit /b 1
     )
@@ -13,7 +13,7 @@ if not errorlevel 1 (
     for /f "delims=" %%P in ('uv python find --offline --no-project ">=3.10" 2^>nul') do if exist "%%~dpPpythonw.exe" (
         "%%P" -I -B -c "%probe%" >nul 2>&1
         if not errorlevel 1 (
-            start "" "%%~dpPpythonw.exe" -E -s -B "%~dp0App\editor.py" %*
+            start "" "%%~dpPpythonw.exe" -E -s -B "%~dp0src\editor.py" %*
             exit /b 0
         )
     )
@@ -22,14 +22,14 @@ where pyw.exe >nul 2>&1
 if not errorlevel 1 (
     py.exe -3 -I -B -c "%probe%" >nul 2>&1
     if not errorlevel 1 (
-        start "" pyw.exe -3 -E -s -B "%~dp0App\editor.py" %*
+        start "" pyw.exe -3 -E -s -B "%~dp0src\editor.py" %*
         exit /b 0
     )
 )
 for /f "delims=" %%P in ('where pythonw.exe 2^>nul') do if exist "%%~dpPpython.exe" (
     "%%~dpPpython.exe" -I -B -c "%probe%" >nul 2>&1
     if not errorlevel 1 (
-        start "" "%%P" -E -s -B "%~dp0App\editor.py" %*
+        start "" "%%P" -E -s -B "%~dp0src\editor.py" %*
         exit /b 0
     )
 )

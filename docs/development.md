@@ -5,8 +5,8 @@
 From the project root use Git for Windows with configurable hooks, GitHub CLI for owner sync, and Python 3.10 or newer with Tk. The project uses only Python’s standard library. Python 3.13, Tk 8.6 and uv 0.13 are a tested combination. Install Plezy separately for live playback.
 
 ```powershell
-uv sync --project App --locked
-$python = '.\App\.venv\Scripts\python.exe'
+uv sync --locked
+$python = '.\.venv\Scripts\python.exe'
 & $python -B -m unittest discover -s tests -v
 & $python -I -B .github/tools/test_git_privacy.py -v
 ```
@@ -27,7 +27,7 @@ python3 -I -B .github/tools/test_git_privacy.py -v
 With private Tk only, run the application tests through the same loader from the root.
 
 ```sh
-python3 -I -B -c 'import sys,unittest; sys.path.insert(0,"App"); import linux_start; linux_start.load_tk(); unittest.main(module=None, argv=["tests","discover","-s","tests","-v"])'
+python3 -I -B -c 'import sys,unittest; sys.path.insert(0,"src"); import linux_start; linux_start.load_tk(); unittest.main(module=None, argv=["tests","discover","-s","tests","-v"])'
 ```
 
 Use a disposable X11 display for unattended UI tests. Check a real Wayland session with XWayland separately. Use process-local GTK_THEME and GSETTINGS_BACKEND=memory for appearance simulations. The full Git suite exercises configurable Git hooks in temporary copies and needs Git 2.56 or compatible. Linux owner synchronization continues to use the shared helper and standard hooks. Run the extra profile checks in AGENTS.md as well.
@@ -56,16 +56,22 @@ Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/
 
 Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
 
+## Stage a runnable copy
+
+Run `python -I -B tools/package.py --stage` on Windows or `python3 -I -B tools/package.py --stage --linux` on Linux. The default destinations are `dist/windows/JAM Plezy Companion` and `dist/linux/JAM Plezy Companion`. Choose a fresh parent with `--output` if a copy exists. Both commands read HEAD by default. Use `--revision` with a reviewed tree to test uncommitted changes. Keep the whole staged folder together and launch it with the disposable fixture above.
+
+The checkout launchers use `src/`. The builder redirects them to `App/` in the staged and archived copies. The theme catalog stays under `App/` in both layouts. Archive builds default to `dist/packages/`.
+
 ## Build and check the Linux archive
 
-Run `python3 -I -B tools/package.py --linux --revision HEAD --output dist`. As with the ZIP, a staged Git tree can be used before committing. Extract the entire tar.gz under a new directory with spaces and non-ASCII characters. Verify the executable .sh, App directory, SVG icon, GTK and shortcut modules, theme catalog and offline manual. Check the desktop entry with desktop-file-validate, run the fixture, move the extracted copy and confirm that rerunning setup repoints the menu while preserving the test journal. Remove the isolated menu and temporary files. This command does not publish an asset.
+Run `python3 -I -B tools/package.py --linux --revision HEAD --output dist/packages`. As with the ZIP, a staged Git tree can be used before committing. Extract the entire tar.gz under a new directory with spaces and non-ASCII characters. Verify the executable .sh, App directory, SVG icon, GTK and shortcut modules, theme catalog and offline manual. Check the desktop entry with desktop-file-validate, run the fixture, move the extracted copy and confirm that rerunning setup repoints the menu while preserving the test journal. Remove the isolated menu and temporary files. This command does not publish an asset.
 
 ## Build and check a portable ZIP
 
 Use the reviewed revision and a fresh output folder. This command only builds locally.
 
 ```powershell
-& $python -I -B tools/package.py --revision HEAD --output dist
+& $python -I -B tools/package.py --revision HEAD --output dist/packages
 ```
 
 For a pre-commit rehearsal, pass the reviewed tree ID from `git write-tree` instead. The builder reads only listed runtime files from Git, checks the manual images against the reviewed hashes, verifies the ZIP contents and reports the SHA-256. It refuses to overwrite an existing file. Use a different empty directory for another build on the same day.

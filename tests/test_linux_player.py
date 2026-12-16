@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 if sys.platform.startswith("linux"):
     import linux_player as player
     from live import LivePlayer

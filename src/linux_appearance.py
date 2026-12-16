@@ -70,7 +70,8 @@ class AppearanceSource:
 
         found, value = self.style.lookup_color(role)
         if found:
-            return rgb(round(c * 255) for c in (value.red, value.green, value.blue))
+            # Gdk.RGBA iterates in channel order. Tk uses only the three color channels.
+            return rgb(round(c * 255) for c in tuple(value)[:3])
         return fallback
 
     def font(self, name, default_size):

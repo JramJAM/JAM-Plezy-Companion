@@ -57,17 +57,44 @@ def collect(tree, linux=False):
     if not images or set(images) != set(SCREENSHOTS):
         raise ValueError("The manual and reviewed screenshot list differ.")
     launcher = NAME + ".sh" if linux else LAUNCHER
-    files = {launcher: read(launcher), "App/README.md": manual}
+    # Older reviewed trees use App for both source and distribution.
+    source = "src/" if git("ls-tree", tree, "src/editor.py") else "App/"
+    entry = read(launcher)
+    if source == "src/":
+        if linux:
+            entry = entry.replace(b")/src", b")/App").replace(b"the src folder", b"the App folder")
+        else:
+            entry = entry.replace(b"%~dp0src", b"%~dp0App").replace(
+                b"Restore the checkout and keep src", b"Extract the entire ZIP and keep App")
+        if b"src" in entry or b"App" not in entry:
+            raise ValueError("Check the portable launcher paths.")
+    files = {launcher: entry, "App/README.md": manual}
     for name in (LINUX if linux else RUNTIME):
-        files["App/" + name] = read("App/" + name)
+        folder = "App/" if name == "modern-color-schemes.json" else source
+        files["App/" + name] = read(folder + name)
     for path in sorted(SCREENSHOTS):
         files["App/" + path] = read(path)
     return {NAME + "/" + key: value for key, value in files.items()}
 
 
-def build(revision, destination, linux=False):
+def stage(files, destination):
+    """Write exactly the verified portable file list without merging with an installation."""
+    (destination / NAME).mkdir(parents=True, exist_ok=False)
+    for relative, data in files.items():
+        path = destination / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as out:
+            out.write(data)
+        if path.suffix == ".sh":
+            path.chmod(0o755)
+    return destination / NAME
+
+
+def build(revision, destination, linux=False, unpacked=False):
     tree = git("rev-parse", "--verify", "--end-of-options", revision + "^{tree}").decode().strip()
     files = collect(tree, linux)
+    if unpacked:
+        return stage(files, destination)
     buffer = linux_archive(files) if linux else windows_archive(files)
     destination.mkdir(parents=True, exist_ok=True)
     suffix = "-Linux.tar.gz" if linux else ".zip"
@@ -119,6 +146,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--linux", action="store_true", help="Build the native Linux tar.gz")
     parser.add_argument("--revision", default="HEAD", help="Reviewed commit or a staged tree for pre-commit checks")
-    parser.add_argument("--output", type=Path, default=ROOT / "dist", help="Use a fresh folder for a replacement")
+    parser.add_argument("--stage", action="store_true", help="Create a runnable folder instead of an archive")
+    parser.add_argument("--output", type=Path, help="Use a fresh parent directory")
     args = parser.parse_args()
-    build(args.revision, args.output, args.linux)
+    platform = "linux" if args.linux else "windows"
+    output = args.output or ROOT / "dist" / (platform if args.stage else "packages")
+    print(build(args.revision, output, args.linux, args.stage))

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 
-BUNDLE = Path(__file__).with_name("modern-color-schemes.json")
+BUNDLE = Path(__file__).resolve().parents[1] / "App" / "modern-color-schemes.json"
 SYSTEM = "system-default"
 
 # Keep the widget vocabulary independent of the collection's schema.

@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "App"))
+sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / ".github/tools"))
 
 if sys.platform.startswith("linux"):

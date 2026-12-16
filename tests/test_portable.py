@@ -1,0 +1,37 @@
+"""Portable layouts must work with no source checkout beside them."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("portable", ROOT / "tools/package.py")
+portable = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(portable)
+
+
+class PortableTests(unittest.TestCase):
+    def test_stage_each_platform(self):
+        def read_tree(command, *args):
+            if command == "ls-tree":
+                return b"src/editor.py"
+            return (ROOT / args[-1].split(":", 1)[1]).read_bytes()
+
+        for linux in (False, True):
+            with self.subTest(linux=linux), tempfile.TemporaryDirectory() as tmp:
+                with patch.object(portable, "git", read_tree):
+                    files = portable.collect("tree", linux)
+                folder = portable.stage(files, Path(tmp))
+                launcher = portable.NAME + (".sh" if linux else ".cmd")
+                self.assertEqual({f.name for f in folder.iterdir()}, {"App", launcher})
+                content = (folder / launcher).read_text()
+                self.assertIn(")/App" if linux else "%~dp0App", content)
+                self.assertNotIn("src", content)
+                app = folder / "App"
+                self.assertEqual((app / "linux_start.py").exists(), linux)
+                self.assertEqual((app / "windows.py").exists(), not linux)
+                for name in ("editor.py", "modern-color-schemes.json", "README.md"):
+                    self.assertTrue((app / name).is_file())
+                with self.assertRaises(FileExistsError):
+                    portable.stage(files, Path(tmp))

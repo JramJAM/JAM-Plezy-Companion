@@ -11,7 +11,7 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from presets import ACTIVE, LEGACY, PRESETS, Conflict, Store, atomic_write, json_bytes, read_mpv
 from shows import ShowDetector, cached_show_titles, media_locator, resolve_show
 from editor import Editor

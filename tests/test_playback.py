@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import uuid
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from editor import Editor
 from live import LivePlayer, MpvError, Pipe
 from presets import Store

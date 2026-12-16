@@ -6,7 +6,7 @@ import tempfile
 import tkinter as tk
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "App"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from editor import Editor, LAUNCH_OPTIONS
 from presets import Store
 
