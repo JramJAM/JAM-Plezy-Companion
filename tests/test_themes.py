@@ -1,6 +1,7 @@
 """Exercise the real theme catalog, Tk controls and isolated preference journals."""
 from contextlib import contextmanager
 from dataclasses import replace
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -55,9 +56,12 @@ class ThemeTests(unittest.TestCase):
             editor.pool.shutdown(wait=True)
 
     def test_exact_catalog_and_contrast(self):
-        items = json.loads(BUNDLE.read_bytes())["themes"]
+        raw = BUNDLE.read_bytes()
+        approved = Path(__file__).with_name("catalog.sha256").read_bytes()
+        self.assertEqual(approved, hashlib.sha256(raw).hexdigest().encode() + b"\n")
+        items = json.loads(raw)["themes"]
+        self.assertTrue(items)
         themes = load_themes()
-        self.assertEqual(len(themes), 22)
         self.assertEqual(list(themes), [item["id"] for item in items])
         for item, theme in zip(items, themes.values()):
             with self.subTest(theme=theme.id), patch("appearance.blend", side_effect=AssertionError):

@@ -56,6 +56,12 @@ Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/
 
 Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
 
+## Update the theme catalog
+
+From a Modern Color Schemes checkout next to this repository, run `npm run catalog -- --only JAM-Plezy-Companion`. For a different location append `--checkout <path>` with the Companion root. Review the proposed catalog and its SHA-256. Append `--apply <reviewed-sha256>` to the same command to update both `assets/modern-color-schemes.json` and `tests/catalog.sha256`. Review the diff and run the application and privacy suites. The tests compare the full catalog with its digest and verify every theme loads in order from both portable layouts.
+
+The test digest is independent of Git privacy approval. If a public theme label collides with a private preset name, independently review the entire upstream asset and its raw SHA-256. Only then add that exact digest to `REVIEWED_CATALOG_UPDATES` in the guard, retain earlier approvals and coordinate the authorized shared scanner pin update. Reinstall the reviewed hooks and rerun the privacy suites. Never add private labels to the repository. Routine catalog updates need no guard changes.
+
 ## Stage a runnable copy
 
 Run `python -I -B tools/package.py --stage` on Windows or `python3 -I -B tools/package.py --stage --linux` on Linux. The default destinations are `dist/windows/JAM Plezy Companion` and `dist/linux/JAM Plezy Companion`. Choose a fresh parent with `--output` if a copy exists. Both commands read HEAD by default. Use `--revision` with a reviewed tree to test uncommitted changes. Keep the whole staged folder together and launch it with the disposable fixture above.

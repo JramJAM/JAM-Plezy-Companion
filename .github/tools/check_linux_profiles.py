@@ -31,7 +31,7 @@ class ReviewedGtkLabels:
 
 
 def values():
-    pattern, texts = guard.private_values()
+    pattern, texts, destinations = guard.private_values()
     patterns = [pattern.pattern]
     config, data = guard.profile_locations()[0]
     companion = config / "Plezy MPV Preset Editor"
@@ -44,10 +44,11 @@ def values():
     if companion.exists():
         pairs.extend((profiles[0], child) for child in companion.iterdir() if child.is_dir())
     for profile, local in pairs:
-        extra, protected = guard.profile_values(profile, local)
+        extra, protected, hosts = guard.profile_values(profile, local)
+        destinations.extend(hosts)
         patterns.append(extra.pattern)
         texts.update(protected)
-    return re.compile("|".join(patterns), re.MULTILINE), texts
+    return re.compile("|".join(patterns), re.MULTILINE), texts, destinations
 
 
 def main(args):
@@ -61,7 +62,7 @@ def main(args):
             checks = private
             if commit == GTK_INTRODUCTION:
                 # Keep the full settings check and all other guard checks intact.
-                checks = ReviewedGtkLabels(private[0]), private[1]
+                checks = ReviewedGtkLabels(private[0]), private[1], private[2]
             guard.check_changes(checks, commit)
     else:
         raise SystemExit("Use --staged or the reviewed BASE TIP commit IDs.")

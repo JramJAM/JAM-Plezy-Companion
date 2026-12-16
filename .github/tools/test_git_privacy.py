@@ -1,5 +1,6 @@
 """Exercise main synchronization and privacy hooks with synthetic settings and local remotes."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,21 +25,44 @@ class CatalogMoveTests(unittest.TestCase):
         path = "assets/modern-color-schemes.json"
         oid = "58e2f24991ef2fe04b4378e2145b2fc97f6d1c53"
         source = b'{"name":"fixture-label"}'
-        values = (re.compile("fixture-label"), set())
+        values = (re.compile("fixture-label"), set(), [])
         with patch.object(git_privacy, "git", side_effect=[source, source]) as read:
             moved = git_privacy.reviewed_catalog_move(path, oid)
             self.assertTrue(moved)
             self.assertEqual(read.call_args.args, ("cat-file", "blob",
                                                   git_privacy.REVIEWED + ":App/modern-color-schemes.json"))
-        git_privacy.check_text(source.decode(), values, catalog_move=moved)
+        git_privacy.check_text(source.decode(), values, reviewed_catalog=moved)
         with self.assertRaises(SystemExit):
-            git_privacy.check_text(source.decode(), (values[0], {"fixture-label"}), catalog_move=moved)
+            git_privacy.check_text(source.decode(), (values[0], {"fixture-label"}, []), reviewed_catalog=moved)
         with patch.object(git_privacy, "git", side_effect=[source + b" ", source]):
             changed = git_privacy.reviewed_catalog_move(path, oid)
         for exception in (changed, git_privacy.reviewed_catalog_move("other.txt", oid),
                           git_privacy.reviewed_catalog_move(path, "0" * 40)):
             with self.assertRaises(SystemExit):
-                git_privacy.check_text(source.decode() + " ", values, catalog_move=exception)
+                git_privacy.check_text(source.decode() + " ", values, reviewed_catalog=exception)
+
+
+    def test_reviewed_update_only_allows_exact_catalog_label_collision(self):
+        raw = b'{"name":"sample-catalog"}\n'
+        label = re.compile("sample-catalog")
+        digest = hashlib.sha256(raw).hexdigest()
+        with patch.object(git_privacy, "REVIEWED_CATALOG_UPDATES", {digest}), \
+                patch.object(git_privacy, "git", return_value=raw) as read:
+            approved = git_privacy.reviewed_catalog_update(git_privacy.CATALOG_PATH, "new")
+            self.assertTrue(approved)
+            read.assert_called_once_with("cat-file", "blob", "new")
+            self.assertFalse(git_privacy.reviewed_catalog_update("other.json", "new"))
+            read.return_value = raw.replace(b"\n", b"\r\n")
+            self.assertFalse(git_privacy.reviewed_catalog_update(git_privacy.CATALOG_PATH, "new"))
+        values = label, set(), []
+        git_privacy.check_text(raw.decode(), values, reviewed_catalog=approved)
+        with self.assertRaises(SystemExit):
+            git_privacy.check_text(raw.decode(), values)
+        for protected in ((label, {"sample-catalog"}, []), (label, set(), [label])):
+            with self.assertRaises(SystemExit):
+                git_privacy.check_text(raw.decode(), protected, reviewed_catalog=approved)
+        with self.assertRaises(SystemExit):
+            git_privacy.check_text("/" + "home/fixture/file", values, reviewed_catalog=approved)
 
 
 class LinuxProfiles(unittest.TestCase):
@@ -47,12 +71,12 @@ class LinuxProfiles(unittest.TestCase):
         with patch.object(git_privacy, "git", return_value=source.encode()):
             labels = check_linux_profiles.ReviewedGtkLabels(re.compile(r"first|second|third"))
             other = check_linux_profiles.ReviewedGtkLabels(re.compile(r"first|second|third|value"))
-        git_privacy.check_text(source, (labels, set()))
+        git_privacy.check_text(source, (labels, set(), []))
         for content in (source + " # second", repr(source), "# " + source, source + "\n" + source,
                         "preset second", "refs/tags/second", "notes/second.txt", "value.second"):
             with self.subTest(content=content), self.assertRaises(SystemExit):
-                git_privacy.check_text(content, (labels, set()))
-        for values in ((other, set()), (labels, {"value.second"})):
+                git_privacy.check_text(content, (labels, set(), []))
+        for values in ((other, set(), []), (labels, {"value.second"}, [])):
             with self.assertRaises(SystemExit):
                 git_privacy.check_text(source, values)
         with patch.object(git_privacy, "git", return_value=b"value.first"):
@@ -62,7 +86,7 @@ class LinuxProfiles(unittest.TestCase):
     def test_gtk_exception_is_confined_to_the_original_commit(self):
         original = check_linux_profiles.GTK_INTRODUCTION
         later = "e" * 40
-        private = re.compile("second"), set()
+        private = re.compile("second"), set(), []
         source = "return rgb(round(c * 255) for c in (value.first, value.second, value.third))"
 
         def read_git(*args):
@@ -180,6 +204,19 @@ class GitPrivacyTests(GitFixture):
         catalog.write_text('{"mpv_config_presets": []}')
         self.git("add", str(catalog))
         self.git("commit", "-m", "Replace catalog with settings", blocked=True)
+
+    def test_changed_test_digest_cannot_authorize_a_catalog_collision(self):
+        catalog = self.repo / git_privacy.CATALOG_PATH
+        catalog.parent.mkdir()
+        catalog.write_text('{"themes":[]}')
+        self.git("add", str(catalog))
+        self.git("commit", "-m", "Initial catalog")
+        catalog.write_bytes(json.dumps({"themes": [{"name": self.preset["name"]}]}).encode())
+        approval = self.repo / "tests/catalog.sha256"
+        approval.parent.mkdir()
+        approval.write_bytes(hashlib.sha256(catalog.read_bytes()).hexdigest().encode() + b"\n")
+        self.git("add", str(catalog), str(approval))
+        self.git("commit", "-m", "Change catalog and digest", blocked=True)
 
     def test_unreviewed_images_and_native_preset_lists(self):
         image = self.repo / "docs/screenshots/sample.png"

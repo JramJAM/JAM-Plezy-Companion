@@ -14,6 +14,12 @@ import sys
 
 # The last reviewed shared commit. New branches can include this history.
 REVIEWED = "d5e8c749d62953dca068f495b2ce2e3a1f9b36a6"
+CATALOG_PATH = "assets/modern-color-schemes.json"
+# Only add a digest after independent review of a public catalog with a label collision.
+# Keep older approvals for history checks. Never import the test fixture as approval.
+REVIEWED_CATALOG_UPDATES = frozenset({
+    "db33d45b3718d13555210a31630f3471a49b34c6d3acb9cfbfd29f769e0c038a",
+})
 EVENTS = ("pre-commit", "commit-msg", "pre-push")
 # Exact captures approved after visual review. Never allow arbitrary binary images.
 SCREENSHOTS = {
@@ -77,12 +83,13 @@ def profile_locations():
 
 def private_values():
     """Inspect each local profile. Never use private values as Git arguments."""
-    patterns, texts = [], set()
+    patterns, texts, destinations = [], set(), []
     for roaming, local in profile_locations():
-        pattern, protected = profile_values(roaming / "com.edde746/Plezy", local / "Plezy MPV Preset Editor")
+        pattern, protected, hosts = profile_values(roaming / "com.edde746/Plezy", local / "Plezy MPV Preset Editor")
+        destinations.extend(hosts)
         patterns.append(pattern.pattern)
         texts.update(protected)
-    return re.compile("|".join(patterns), re.MULTILINE), texts
+    return re.compile("|".join(patterns), re.MULTILINE), texts, destinations
 
 
 def profile_values(profile, editor):
@@ -131,11 +138,12 @@ def profile_values(profile, editor):
             patterns.append(rf"""(?:^|["']|\bpreset\s+){literal}(?:$|["']|\s+preset\b)""")
         else:
             patterns.append(rf"(?<!\w){literal}(?!\w)")
+    destinations = []
     if host:
         host = host.casefold()
         if not re.fullmatch(r"\d+(\.\d+){3}", host):
             host = host.split(".")[0]
-        patterns.append(rf"(?<![a-z0-9]){re.escape(host)}(?![a-z0-9])")
+        destinations.append(re.compile(rf"(?<![a-z0-9]){re.escape(host)}(?![a-z0-9])"))
     texts = set()
     for setting in settings:
         if setting and setting.strip():
@@ -147,19 +155,24 @@ def profile_values(profile, editor):
                     for _ in range(2):  # JSON and the nested JSON in Plezy preferences
                         encoded = json.dumps(encoded, ensure_ascii=ascii_only)[1:-1]
                         texts.add(encoded.casefold())
-    return re.compile("|".join(patterns) or r"(?!)", re.MULTILINE), texts
+    return re.compile("|".join(patterns) or r"(?!)", re.MULTILINE), texts, destinations
 
 
 def reviewed_catalog_move(path, oid):
     # The original public catalog contains everyday words that can also be preset names.
     # Compare raw Git bytes, including encoding and line endings, without trusting disk.
-    if path != "assets/modern-color-schemes.json" or oid != "58e2f24991ef2fe04b4378e2145b2fc97f6d1c53":
+    if path != CATALOG_PATH or oid != "58e2f24991ef2fe04b4378e2145b2fc97f6d1c53":
         return False
     return git("cat-file", "blob", oid) == git("cat-file", "blob", REVIEWED + ":App/modern-color-schemes.json")
 
 
-def check_text(text, values, previous="", *, catalog_move=False):
-    pattern, texts = values
+def reviewed_catalog_update(path, oid):
+    return (path == CATALOG_PATH
+            and hashlib.sha256(git("cat-file", "blob", oid)).hexdigest() in REVIEWED_CATALOG_UPDATES)
+
+
+def check_text(text, values, previous="", *, reviewed_catalog=False):
+    pattern, texts, destinations = values
     content = normalize(text)
     if any(value in content for value in texts):
         raise SystemExit("Git blocked possible private preset or screenshot settings.")
@@ -169,7 +182,7 @@ def check_text(text, values, previous="", *, catalog_move=False):
         content = normalize("\n".join(added))
     if PRIVATE_TEXT.search(content):
         raise SystemExit("Git blocked a possible credential or local profile path.")
-    if pattern.search(content) and not catalog_move:
+    if any(host.search(content) for host in destinations) or (pattern.search(content) and not reviewed_catalog):
         raise SystemExit("Git blocked a possible private preset or TailShots destination.")
 
 
@@ -213,7 +226,7 @@ def check_changes(values, commit=None):
     fields = iter(fields)
     for header in fields:
         path = next(fields).decode()
-        if path != "assets/modern-color-schemes.json" and re.search(
+        if path != CATALOG_PATH and re.search(
                 r"\.(?:json|conf)(?:[.~]|$)|\.(?:bak|old)$", path, re.I):
             raise SystemExit("Git blocked a settings or backup file.")
         _, mode, old, new, _ = header.decode().split()
@@ -235,8 +248,10 @@ def check_changes(values, commit=None):
                 raise SystemExit("Git blocked a possible copy of application settings.")
         if not old.strip("0"):
             check_text(path, values)
-        check_text(content, values, blob(old) if old.strip("0") else "",
-                   catalog_move=not old.strip("0") and reviewed_catalog_move(path, new))
+            reviewed = reviewed_catalog_move(path, new)
+        else:
+            reviewed = reviewed_catalog_update(path, new)
+        check_text(content, values, blob(old) if old.strip("0") else "", reviewed_catalog=reviewed)
 
 
 def check_push(values):

@@ -1,5 +1,6 @@
 """Portable layouts must work with no source checkout beside them."""
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -37,6 +38,10 @@ class PortableTests(unittest.TestCase):
                 themes = importlib.util.module_from_spec(loader)
                 loader.loader.exec_module(themes)
                 self.assertEqual(themes.BUNDLE, app / "modern-color-schemes.json")
-                self.assertEqual(len(themes.load_themes()), 22)
+                source = (ROOT / "assets/modern-color-schemes.json").read_bytes()
+                self.assertEqual(themes.BUNDLE.read_bytes(), source)
+                ids = [item["id"] for item in json.loads(source)["themes"]]
+                self.assertTrue(ids)
+                self.assertEqual(list(themes.load_themes()), ids)
                 with self.assertRaises(FileExistsError):
                     portable.stage(files, Path(tmp))
