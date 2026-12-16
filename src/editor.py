@@ -1400,7 +1400,7 @@ def main():
         elif isinstance(error, ValueError):
             detail = str(error)
         else:
-            detail = "Check access to your profile, Python with Tk, and the extracted App folder."
+            detail = "Check access to your profile, Python with Tk, and the extracted app folder."
         messagebox.showerror(APP_NAME, detail, parent=root)
         root.destroy()
     finally:

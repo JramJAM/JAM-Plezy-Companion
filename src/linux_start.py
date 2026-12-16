@@ -127,7 +127,7 @@ if __name__ == "__main__":
         main(sys.argv[1:])
     except (OSError, ImportError, ValueError, subprocess.SubprocessError) as error:
         detail = str(error) if isinstance(error, ValueError) else (
-            "Check the App folder, file permissions and Python installation. See the manual.")
+            "Check the app folder, file permissions and Python installation. See the manual.")
         print(detail, file=sys.stderr)
         if sys.argv[1:2] not in (["--compare"], ["--favorite"]) and shutil.which("zenity") and os.getenv("DISPLAY"):
             subprocess.run(["zenity", "--error", "--title", NAME, "--no-markup", "--text", detail])

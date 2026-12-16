@@ -60,22 +60,24 @@ def collect(tree, linux=False):
     # Older reviewed trees use App for both source and distribution.
     source = "src/" if git("ls-tree", tree, "src/editor.py") else "App/"
     entry = read(launcher)
-    if source == "src/":
-        if linux:
-            entry = entry.replace(b")/src", b")/App").replace(b"the src folder", b"the App folder")
-        else:
-            entry = entry.replace(b"%~dp0src", b"%~dp0App").replace(
-                b"Restore the checkout and keep src", b"Extract the entire ZIP and keep App")
-        if b"src" in entry or b"App" not in entry:
-            raise ValueError("Check the portable launcher paths.")
-    files = {launcher: entry, "App/README.md": manual}
+    # Map both the checkout launcher and legacy portable launchers.
+    old = source.rstrip("/").encode()
+    prefix = b")/" if linux else b"%~dp0"
+    entry = entry.replace(prefix + old, prefix + b"app")
+    entry = entry.replace(b"the " + old + b" folder", b"the app folder").replace(
+        b"Restore the checkout and keep src", b"Extract the entire ZIP and keep app")
+    if prefix + b"app" not in entry or prefix + old in entry:
+        raise ValueError("Check the portable launcher paths.")
+    # Keep the public manual aligned with the last published version.
+    manual = manual.replace(b"**App**", b"**app**").replace(b"`App/", b"`app/")
+    files = {launcher: entry, "app/README.md": manual}
     # Earlier source revisions kept the catalog inside the portable layout.
     catalog = "assets/" if git("ls-tree", tree, "assets/modern-color-schemes.json") else "App/"
     for name in (LINUX if linux else RUNTIME):
         folder = catalog if name == "modern-color-schemes.json" else source
-        files["App/" + name] = read(folder + name)
+        files["app/" + name] = read(folder + name)
     for path in sorted(SCREENSHOTS):
-        files["App/" + path] = read(path)
+        files["app/" + path] = read(path)
     return {NAME + "/" + key: value for key, value in files.items()}
 
 
