@@ -35,6 +35,8 @@ class PortableTests(unittest.TestCase):
                 for name in ("editor.py", "modern-color-schemes.json", "README.md"):
                     self.assertTrue((app / name).is_file())
                 self.assertIn("`app/README.md`", (app / "README.md").read_text(encoding="utf-8"))
+                self.assertEqual((app / "README.md").read_bytes(), (ROOT / "README.md").read_bytes())
+                self.assertFalse((app / "docs/screenshots/themes.png").exists())
                 loader = importlib.util.spec_from_file_location("staged_themes", app / "theme_library.py")
                 themes = importlib.util.module_from_spec(loader)
                 loader.loader.exec_module(themes)

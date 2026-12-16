@@ -54,7 +54,7 @@ def collect(tree, linux=False):
 
     manual = read("README.md")
     images = re.findall(r"!\[[^]]*\]\(([^)]+)\)", manual.decode("utf-8"))
-    if not images or set(images) != set(SCREENSHOTS):
+    if not images or set(images) != set(SCREENSHOTS) - {"docs/screenshots/themes.png"}:
         raise ValueError("The manual and reviewed screenshot list differ.")
     launcher = NAME + ".sh" if linux else LAUNCHER
     # Older reviewed trees use App for both source and distribution.
@@ -68,15 +68,13 @@ def collect(tree, linux=False):
         b"Restore the checkout and keep src", b"Extract the entire ZIP and keep app")
     if prefix + b"app" not in entry or prefix + old in entry:
         raise ValueError("Check the portable launcher paths.")
-    # Keep the public manual aligned with the last published version.
-    manual = manual.replace(b"**App**", b"**app**").replace(b"`App/", b"`app/")
     files = {launcher: entry, "app/README.md": manual}
     # Earlier source revisions kept the catalog inside the portable layout.
     catalog = "assets/" if git("ls-tree", tree, "assets/modern-color-schemes.json") else "App/"
     for name in (LINUX if linux else RUNTIME):
         folder = catalog if name == "modern-color-schemes.json" else source
         files["app/" + name] = read(folder + name)
-    for path in sorted(SCREENSHOTS):
+    for path in sorted(set(images)):
         files["app/" + path] = read(path)
     return {NAME + "/" + key: value for key, value in files.items()}
 

@@ -32,14 +32,14 @@ The screenshots show the Windows app in dark mode with sample settings and simul
 1. Open [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once, then close it so it can save its settings.
 2. If needed, install [Python for Windows](https://www.python.org/downloads/windows/). Keep Tcl/Tk enabled and add Python to PATH if offered.
 3. Open [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the **JAM Plezy Companion Windows ZIP**. Skip the source code archives.
-4. Right-click the ZIP, choose **Extract All**, and open the extracted **JAM Plezy Companion** folder. Double-click **JAM Plezy Companion.cmd**. Keep the launcher beside the **App** folder.
+4. Right-click the ZIP, choose **Extract All**, and open the extracted **JAM Plezy Companion** folder. Double-click **JAM Plezy Companion.cmd**. Keep the launcher beside the **app** folder.
 
 ### Linux
 
 1. Install the package for your distribution from [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Open Plezy once and then close it.
 2. Install Python 3 and Tk using your distribution's package manager. On Ubuntu the Tk package is `python3-tk`. For optional desktop integration, install `python3-gi` and `gir1.2-gtk-3.0`. On compatible Ubuntu-based systems, setup can download a private copy of Tk if it is missing.
 3. Under **Assets** on [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest), choose the **JAM Plezy Companion Linux tar.gz**. Extract the entire archive to a folder you want to keep.
-4. Open a terminal in the folder containing **JAM Plezy Companion.sh** and **App**. To add Companion to your applications menu, run these commands.
+4. Open a terminal in the folder containing **JAM Plezy Companion.sh** and **app**. To add Companion to your applications menu, run these commands.
 
    ```sh
    chmod +x "JAM Plezy Companion.sh"
@@ -54,9 +54,9 @@ Run setup again after moving the folder. To remove just the menu entry, run `"./
 
 1. Check the [upgrade notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest) for any steps specific to your old version. On Linux, remove desktop shortcuts that point to the old launcher before moving it.
 2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. Resolve any conflicts before upgrading.
-3. Back up both [settings folders](#where-settings-are-saved) privately. If you replaced the theme collection, also keep a copy of `App/modern-color-schemes.json`.
+3. Back up both [settings folders](#where-settings-are-saved) privately. If you replaced the theme collection, save your custom file separately. Older copies use `App/modern-color-schemes.json`. The new location is `app/modern-color-schemes.json`.
 4. Extract the new download into a **fresh folder** under the same account. Open the Windows launcher or repeat Linux setup. Recreate any desktop shortcut using the new location.
-5. Check your presets, favorites and series choices before removing the old copy. The offline manual and its pictures are in `App/README.md` and `App/docs/screenshots`. Use a Markdown viewer to see the pictures.
+5. Check your presets, favorites and series choices before removing the old copy. The offline manual and its pictures are in `app/README.md` and `app/docs/screenshots`. Use a Markdown viewer to see the pictures.
 
 ## Getting Started
 
@@ -167,11 +167,9 @@ Alternatively, add a custom shortcut in your desktop's keyboard settings. Enter 
 
 Open **Startup options** to launch Plezy when Companion opens, open the floating switcher when Plezy starts, or minimize Companion when Plezy starts. Resize and move the editor before closing it to remember the window placement.
 
-Click the **palette icon** beside the sun or moon at the upper right. Choose **System Default** or one of 22 included themes. Use the arrow keys and Enter to select a card. A check marks the saved choice. Choose **Done** or press Esc to close the picker.
+Open **Color themes** with the palette button at the upper right. Click **System Default** or one of 22 themes, or use the arrow keys, Home or End. Each selection takes effect and saves immediately. A check marks your choice. Choose **Done** or press Esc to close the list and keep your selection.
 
-![Dark theme picker with System Default checked and a selection of light and dark previews](docs/screenshots/themes.png)
-
-With a custom theme selected, click the sun or moon once to restore **System Default**. In System Default, click it to switch light or dark mode for this session. Selecting System Default again clears the temporary choice. High contrast takes priority, and the switcher stays opaque when transparency is unavailable.
+The sun means light mode is active and the moon means dark mode is active. Hover over either toolbar button or focus it with the keyboard to see what it does. Click the sun or moon to switch to the opposite standard mode, even from a custom theme. If that mode matches your desktop, Companion resumes **System Default**. Otherwise it remembers your choice across restarts. Choose **System Default** to follow the desktop again. High contrast takes priority, and the switcher stays opaque when transparency is unavailable.
 
 ### Where settings are saved
 
@@ -188,7 +186,7 @@ On Windows, press **Windows+R**, paste a folder path and press Enter. On Linux, 
 
 | Problem | What to try |
 | --- | --- |
-| Companion won't start | Extract the entire archive. Keep **App** beside the launcher. On Windows, run `python -m tkinter` to check for a Tk window. On Linux, install `python3-tk` and repeat setup. |
+| Companion won't start | Extract the entire archive. Keep **app** beside the launcher. On Windows, run `python -m tkinter` to check for a Tk window. On Linux, install `python3-tk` and repeat setup. |
 | Plezy settings are missing | Open and close Plezy under the same account. Check the selected profile. If **Launch Plezy** cannot find your installation, open the player yourself. |
 | **Launch Plezy** can’t find a native Linux installation | From the extracted folder, run `JAM_PLEZY_EXECUTABLE="/full/path/to/plezy" "./JAM Plezy Companion.sh"` with the actual path to the Plezy executable. For Flatpak, select the Flatpak profile instead. |
 | **Live switching setup pending** | Choose **Launch Plezy** and complete the restart. If you already manage `input-ipc-server`, resolve that conflict before turning on live switching. |
