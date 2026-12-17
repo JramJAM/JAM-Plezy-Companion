@@ -26,7 +26,7 @@ Use appearance.py semantic Colors, Appearance.make/configure, shared ttk styles,
 
 ## Reviewed synchronization
 
-The owner authorizes automatic fetches, safe fast-forwards and normal reviewed pushes only to **JramJAM/JAM-Plezy-Companion main**. Accept both public and private visibility for the same verified repository. Keep all privacy checks in both modes and never change visibility during sync. Honor local-only requests. Contributors use their own workflow. Never publish the private predecessor master or its descendants. Routine sync excludes tags and releases. Never bypass hooks or rewrite history.
+The owner authorizes automatic fetches, safe fast-forwards and normal reviewed pushes only to **JramJAM/Plezy-Companion main**. Accept both public and private visibility for the same verified repository. Keep all privacy checks in both modes and never change visibility during sync. Honor local-only requests. Contributors use their own workflow. Never publish the private predecessor master or its descendants. Routine sync excludes tags and releases. Never bypass hooks or rewrite history.
 
 On Windows follow these steps. On Linux use the shared Linux workflow below.
 

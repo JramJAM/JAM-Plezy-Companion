@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 
 
-REPO = "JramJAM/JAM-Plezy-Companion"
+REPO = "JramJAM/Plezy-Companion"
 REPO_ID = "R_kgDOWNC6Mw"
 PUBLIC_ROOT = "5415eedd83a290ec6f929ead73a93c7eb96a1af2"
 URLS = {f"https://github.com/{REPO}.git", f"https://github.com/{REPO}", f"git@github.com:{REPO}.git"}

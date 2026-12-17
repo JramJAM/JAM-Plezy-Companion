@@ -4,7 +4,7 @@
 
 JAM Plezy Companion helps you adjust the picture and subtitles in [Plezy](https://github.com/edde746/plezy) on Windows and Linux. You can compare two picture settings on a paused scene, enlarge captions for one movie, or save both choices for a whole series.
 
-**[Download Companion](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest)** · [Get Plezy](https://github.com/edde746/plezy/releases/latest) · [Install](#installation) · [Upgrade](#upgrading-an-existing-copy) · [Troubleshooting](#troubleshooting)
+**[Download Companion](https://github.com/JramJAM/Plezy-Companion/releases/latest)** · [Get Plezy](https://github.com/edde746/plezy/releases/latest) · [Install](#installation) · [Upgrade](#upgrading-an-existing-copy) · [Troubleshooting](#troubleshooting)
 
 Start with one of the two rows on **Select Module**. You can also switch pages using the tabs at the top.
 
@@ -31,14 +31,14 @@ The screenshots show the Windows app in dark mode with sample settings and simul
 
 1. Open [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Under **Assets**, download and run `plezy-windows-installer.exe`. Open Plezy once, then close it so it can save its settings.
 2. If needed, install [Python for Windows](https://www.python.org/downloads/windows/). Keep Tcl/Tk enabled and add Python to PATH if offered.
-3. Open [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest). Under **Assets**, choose the **JAM Plezy Companion Windows ZIP**. Skip the source code archives.
+3. Open [Companion's latest release](https://github.com/JramJAM/Plezy-Companion/releases/latest). Under **Assets**, choose the **JAM Plezy Companion Windows ZIP**. Skip the source code archives.
 4. Right-click the ZIP, choose **Extract All**, and open the extracted **JAM Plezy Companion** folder. Double-click **JAM Plezy Companion.cmd**. Keep the launcher beside the **app** folder.
 
 ### Linux
 
 1. Install the package for your distribution from [Plezy's latest release](https://github.com/edde746/plezy/releases/latest). Open Plezy once and then close it.
 2. Install Python 3 and Tk using your distribution's package manager. On Ubuntu the Tk package is `python3-tk`. For optional desktop integration, install `python3-gi` and `gir1.2-gtk-3.0`. On compatible Ubuntu-based systems, setup can download a private copy of Tk if it is missing.
-3. Under **Assets** on [Companion's latest release](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest), choose the **JAM Plezy Companion Linux tar.gz**. Extract the entire archive to a folder you want to keep.
+3. Under **Assets** on [Companion's latest release](https://github.com/JramJAM/Plezy-Companion/releases/latest), choose the **JAM Plezy Companion Linux tar.gz**. Extract the entire archive to a folder you want to keep.
 4. Open a terminal in the folder containing **JAM Plezy Companion.sh** and **app**. To add Companion to your applications menu, run these commands.
 
    ```sh
@@ -52,7 +52,7 @@ Run setup again after moving the folder. To remove just the menu entry, run `"./
 
 ### Upgrading an existing copy
 
-1. Check the [upgrade notes](https://github.com/JramJAM/JAM-Plezy-Companion/releases/latest) for any steps specific to your old version. On Linux, remove desktop shortcuts that point to the old launcher before moving it.
+1. Check the [upgrade notes](https://github.com/JramJAM/Plezy-Companion/releases/latest) for any steps specific to your old version. On Linux, remove desktop shortcuts that point to the old launcher before moving it.
 2. Close Plezy first. Wait for **Presets are saved to Plezy** in Companion, then close Companion. Resolve any conflicts before upgrading.
 3. Back up both [settings folders](#where-settings-are-saved) privately. If you replaced the theme collection, save your custom file separately. Older copies use `App/modern-color-schemes.json`. The new location is `app/modern-color-schemes.json`.
 4. Extract the new download into a **fresh folder** under the same account. Open the Windows launcher or repeat Linux setup. Recreate any desktop shortcut using the new location.
