@@ -64,7 +64,7 @@ Open **Color themes** immediately left of the sun/moon button. Keep the subtitle
 
 ## Update the theme catalog
 
-From a Modern Color Schemes checkout next to this repository, run `npm run catalog -- --only JAM-Plezy-Companion`. For a different location append `--checkout <path>` with the Companion root. Review the proposed catalog and its SHA-256. Append `--apply <reviewed-sha256>` to the same command to update both `assets/modern-color-schemes.json` and `tests/catalog.sha256`. Review the diff and run the application and privacy suites. The tests compare the full catalog with its digest and verify every theme loads in order from both portable layouts.
+This application owns `assets/modern-color-schemes.json`. Builds and tests use the local file. For an explicitly requested change, review the diff for theme order, stable IDs and compatibility with saved choices. After review, record the SHA-256 of the exact file in `tests/catalog.sha256`. Run the Windows and Linux checks and verify every theme loads in order.
 
 The test digest is independent of Git privacy approval. If a public theme label collides with a private preset name, independently review the entire upstream asset and its raw SHA-256. Only then add that exact digest to `REVIEWED_CATALOG_UPDATES` in the guard, retain earlier approvals and coordinate the authorized shared scanner pin update. Reinstall the reviewed hooks and rerun the privacy suites. Never add private labels to the repository. Routine catalog updates need no guard changes.
 
