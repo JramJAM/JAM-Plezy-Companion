@@ -2,6 +2,7 @@
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import time
 import tkinter as tk
 from tkinter import ttk
@@ -243,16 +244,65 @@ class ModuleTests(unittest.TestCase):
             self.root.update()
             self.assertEqual(editor.page, "Select Module")
 
+    def wait_for_organizer(self, predicate):
+        deadline = time.monotonic() + 6
+        while not predicate() and time.monotonic() < deadline:
+            self.root.update()
+            time.sleep(.02)
+        self.assertTrue(predicate(), self.editor.organizer.detail["text"])
+
+    def test_open_folder_uses_displayed_destination_without_changing_watch_or_settings(self):
+        self.editor.open_page("Screenshot Organizer")
+        view = self.editor.organizer
+        self.assertEqual(view.open_button["text"], "Open Folder")
+        destination = self.store.journal.parent.resolve() / "Sample pictures"
+        destination.mkdir()
+        view.destination.set(str(destination))
+        self.root.update()
+        for watching in (False, True):
+            if watching:
+                view.toggle.invoke()
+                self.wait_for_organizer(lambda: self.store.organizer.get("enabled"))
+            watcher = view.watch
+            self.assertEqual(watcher is not None, watching)
+            before = self.store.journal.read_bytes() if watching else None
+            workers = []
+            with (patch("organizer_view.open_folder", side_effect=lambda raw: workers.append(threading.get_ident()))
+                  as launch, patch("theme_dialogs.showerror") as error):
+                view.open_button.invoke()
+                self.wait_for_organizer(lambda: workers and view.open_button.instate(["!disabled"]))
+                launch.assert_called_once_with(str(destination))
+                self.assertNotEqual(workers[0], threading.get_ident())
+                error.assert_not_called()
+            self.assertIs(view.watch, watcher)
+            self.assertEqual(view.destination.get(), str(destination))
+            if watching:
+                self.assertEqual(self.store.journal.read_bytes(), before)
+            else:
+                self.assertFalse(self.store.journal.exists())
+
+    def test_open_folder_failure_reports_on_ui_thread_and_allows_retry(self):
+        self.editor.open_page("Screenshot Organizer")
+        view = self.editor.organizer
+        view.destination.set("Sample folder")
+        self.root.update()
+        for failure in (ValueError("Choose a folder."), OSError("Unavailable")):
+            dialogs = []
+            with (patch("organizer_view.open_folder", side_effect=failure) as launch,
+                  patch("theme_dialogs.showerror", side_effect=lambda *a, **kw: dialogs.append(threading.get_ident()))
+                  as error):
+                view.open_button.invoke()
+                self.wait_for_organizer(lambda: dialogs and view.open_button.instate(["!disabled"]))
+                launch.assert_called_once_with("Sample folder")
+                error.assert_called_once()
+                self.assertEqual(dialogs, [threading.get_ident()])
+            self.assertEqual(view.destination.get(), "Sample folder")
+            self.assertIsNone(view.watch)
+            self.assertFalse(self.store.journal.exists())
+
     def test_organizer_opt_in_move_stop_and_reopen(self):
         from test_organizer import FixturePipe
         from test_capture_files import PNG
-
-        def wait_for(predicate):
-            deadline = time.monotonic() + 6
-            while not predicate() and time.monotonic() < deadline:
-                self.root.update()
-                time.sleep(.02)
-            self.assertTrue(predicate(), view.detail["text"])
 
         editor = self.editor
         self.root.after_cancel(editor.tick_job)
@@ -268,25 +318,25 @@ class ModuleTests(unittest.TestCase):
         dest.mkdir()
         view.destination.set("relative")
         view.toggle.invoke()
-        wait_for(lambda: view.watch is None)
+        self.wait_for_organizer(lambda: view.watch is None)
         self.assertFalse(self.store.organizer)
         view.destination.set(str(dest))
         pipe = FixturePipe(source)
         with (patch.object(editor.player, "capture_context", return_value=("sample", "id", "Rain")),
               patch("organizer.Pipe", return_value=pipe)):
             view.toggle.invoke()
-            wait_for(lambda: "0 moved" in view.status["text"])
+            self.wait_for_organizer(lambda: "0 moved" in view.status["text"])
         self.assertEqual(view.source["text"], str(source))
         self.assertTrue(Store(self.store.preferences, self.store.journal, set).organizer["enabled"])
         editor.open_page("Conf Control")
         shot = source / "mpv-shot0001.png"
         shot.write_bytes(PNG)
         pipe.confirm(shot)
-        wait_for(lambda: "1 moved" in view.status["text"])
+        self.wait_for_organizer(lambda: "1 moved" in view.status["text"])
         self.assertEqual((dest / "Rain" / shot.name).read_bytes(), PNG)
         self.assertFalse(shot.exists())
         view.toggle.invoke()
         saved = Store(self.store.preferences, self.store.journal, set).organizer
         self.assertEqual(saved, dict(enabled=False, destination=str(dest)))
         self.assertIsNone(view.watch)
-        wait_for(lambda: pipe.closed)
+        self.wait_for_organizer(lambda: pipe.closed)

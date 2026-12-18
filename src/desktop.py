@@ -1,5 +1,9 @@
 """Platform boundary for window geometry, player startup and shortcuts."""
+import os
+from pathlib import Path
 import re
+import shutil
+import subprocess
 import sys
 
 WINDOWS = sys.platform == "win32"
@@ -34,6 +38,24 @@ else:
     from linux_player import launch, plezy_pids, request_close
     SHORTCUT_SCOPE = "In-app"
     ALT_OR_SUPER = MOD_ALT | MOD_SUPER
+
+
+def open_folder(value):
+    """Open only an existing absolute directory in the desktop file manager."""
+    folder = Path(value)
+    if not folder.is_absolute():
+        raise ValueError("Choose a destination folder with Browse first.")
+    if not folder.is_dir():
+        raise ValueError("The destination folder is unavailable. Check the drive or choose another folder.")
+    if WINDOWS:
+        os.startfile(str(folder), "explore")
+        return
+    command = ["xdg-open"] if shutil.which("xdg-open") else ["gio", "open"]
+    try:
+        subprocess.run([*command, str(folder)], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.SubprocessError as error:
+        raise OSError("The file manager could not open the folder.") from error
 
 
 def active_dialog(window):

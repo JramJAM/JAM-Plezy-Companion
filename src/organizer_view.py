@@ -5,13 +5,17 @@ import tkinter as tk
 from tkinter import filedialog, ttk
 
 from capture_files import RecoveryRequired
+from desktop import open_folder
 from organizer import Watcher
+import theme_dialogs
 
 
 class OrganizerView:
     def __init__(self, editor, page):
         self.editor = editor
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.opener = ThreadPoolExecutor(max_workers=1)
+        self.open_job = None
         self.watch = self.job = None
         self.controls = []
         saved = editor.store.organizer
@@ -43,7 +47,9 @@ class OrganizerView:
         entry = ttk.Entry(row, textvariable=self.destination, width=30)
         entry.pack(side="left", expand=True, fill="x")
         button = ttk.Button(row, text="Browse…", command=self.browse)
-        button.pack(side="right", padx=(10, 0))
+        button.pack(side="left", padx=(10, 0))
+        self.open_button = ttk.Button(row, text="Open Folder", command=self.open_destination)
+        self.open_button.pack(side="left", padx=(8, 0))
         self.controls.extend((entry, button))
         editor.label(body, "Plezy screenshot folder", bold=True).pack(anchor="w", pady=(8, 0))
         self.source = note("Detected automatically while watching.")
@@ -62,6 +68,25 @@ class OrganizerView:
         folder = filedialog.askdirectory(parent=self.editor.root, title="Move screenshots to", mustexist=True)
         if folder:
             self.destination.set(str(Path(folder)))
+
+    def open_destination(self):
+        self.open_button.state(["disabled"])
+        task = self.opener.submit(open_folder, self.destination.get())
+
+        def finish():
+            if not task.done():
+                self.open_job = self.editor.root.after(75, finish)
+                return
+            self.open_job = None
+            self.open_button.state(["!disabled"])
+            try:
+                task.result()
+            except (ValueError, OSError) as error:
+                message = (str(error) if isinstance(error, ValueError) else
+                           "Check folder access and that a file manager is available, then try again.")
+                theme_dialogs.showerror("Could not open folder", message, parent=self.editor.root)
+
+        self.open_job = self.editor.root.after(75, finish)
 
     def show(self, status, detail, role="information"):
         self.editor.appearance.configure_status(self.status, status, role)
@@ -139,5 +164,8 @@ class OrganizerView:
             self.job = None
 
     def close(self):
+        if self.open_job is not None:
+            self.editor.root.after_cancel(self.open_job)
+        self.opener.shutdown(wait=False, cancel_futures=True)
         self.stop()
         self.pool.shutdown(wait=False)

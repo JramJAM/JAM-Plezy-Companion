@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from organizer import Watcher
+from desktop import open_folder
 from presets import Store
 from test_capture_files import PNG
 
@@ -190,6 +191,25 @@ class OrganizerTests(unittest.TestCase):
         self.watch.stopped.set()
         self.scan()
         self.assertEqual(self.watch.count, 0)
+
+    def test_open_folder_validates_destination_and_passes_one_literal_path(self):
+        folder = self.destination / "Café & Shows"
+        folder.mkdir()
+        with (patch("desktop.os.startfile", create=True) as start,
+              patch("desktop.subprocess.run") as run, patch("desktop.shutil.which", return_value="xdg-open")):
+            for invalid in ("", ".", "relative", str(self.old), str(self.shot)):
+                with self.assertRaises(ValueError):
+                    open_folder(invalid)
+            start.assert_not_called()
+            run.assert_not_called()
+            open_folder(str(folder))
+            if sys.platform == "win32":
+                start.assert_called_once_with(str(folder), "explore")
+            else:
+                self.assertEqual(run.call_args.args[0], ["xdg-open", str(folder)])
+                with patch("desktop.shutil.which", return_value=None):
+                    open_folder(str(folder))
+                    self.assertEqual(run.call_args.args[0], ["gio", "open", str(folder)])
 
     def test_destination_replacement(self):
         self.destination.rename(self.source / "previous")
