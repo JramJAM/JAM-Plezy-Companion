@@ -207,6 +207,8 @@ class MpvError(ValueError):
 class Pipe:
     """Bounded mpv requests to a Unix socket owned by a detected player."""
 
+    on_event = None
+
     def __init__(self, name, allowed_pids):
         self.connection = socket.socket(socket.AF_UNIX)
         try:
@@ -249,6 +251,9 @@ class Pipe:
             reply = json.loads(line)
             if not isinstance(reply, dict):
                 raise OSError("Invalid MPV response.")
+            if self.on_event and "event" in reply:
+                self.on_event(reply)
+                continue
             if reply.get("request_id") == self.request:
                 if reply.get("error") != "success":
                     raise MpvError(reply.get("error", "MPV rejected the setting"))

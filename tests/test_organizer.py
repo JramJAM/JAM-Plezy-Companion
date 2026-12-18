@@ -1,16 +1,46 @@
-"""Poll real temporary folders with simulated Plezy sessions."""
+"""Use real disposable folders with simulated, authenticated MPV notifications."""
+import json
 from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from organizer import DEFAULT_TEMPLATE, Watcher, capture_pattern
-from organizer_view import suggested_source
+from organizer import Watcher
 from presets import Store
 from test_capture_files import PNG
+
+
+class FixturePipe:
+    def __init__(self, folder):
+        self.folder = folder
+        self.pid = SimpleNamespace(value=42)
+        self.on_event = None
+        self.closed = False
+        self.notifications = []
+        self.commands = []
+
+    def command(self, *args):
+        self.commands.append(args)
+        if args == ("request_log_messages", "info"):
+            return
+        if args == ("get_property", "options/screenshot-directory"):
+            while self.notifications:
+                self.on_event(self.notifications.pop(0))
+            return "~/Pictures"
+        if args == ("expand-path", "~/Pictures"):
+            return str(self.folder)
+        raise AssertionError(args)
+
+    def confirm(self, path, **changes):
+        message = dict(event="log-message", level="info", prefix="cplayer", text=f"Screenshot: '{path}'\n")
+        self.notifications.append({**message, **changes})
+
+    def close(self):
+        self.closed = True
 
 
 class OrganizerTests(unittest.TestCase):
@@ -23,103 +53,163 @@ class OrganizerTests(unittest.TestCase):
         self.shot = self.source / "mpv-shot0001.png"
         self.old = self.source / "mpv-shot0002.png"
         self.old.write_bytes(PNG)
-        self.context = ("video", "id", "Series", 2, 9)
-        self.identify = Mock(return_value=self.context)
-        self.watch = Watcher(self.source, self.destination, True, self.identify)
+        self.pipe = FixturePipe(self.source)
+        pipe = patch("organizer.Pipe", return_value=self.pipe)
+        pipe.start()
+        self.addCleanup(pipe.stop)
+        self.identify = Mock(return_value=("video", "id", "Series"))
+        self.watch = Watcher(self.destination, SimpleNamespace(name="pipe", capture_context=self.identify))
+        self.addCleanup(self.watch.close)
         self.watch.start()
         self.clock = 1
         self.sample = time.time_ns() - 100_000_000
         self.scan()
 
-    def scan(self, playback="video", pids=(42,), template=DEFAULT_TEMPLATE):
+    def scan(self, playback="video", pids=(42,)):
         self.clock += 2
         with patch("organizer.time.monotonic", return_value=self.clock):
-            return self.watch.scan(pids, playback, self.sample, template)
+            return self.watch.scan(pids, playback, self.sample)
 
-    def test_only_new_matching_finished_files_and_no_backfill(self):
+    def test_confirmation_required_even_for_matching_names(self):
         self.old.write_bytes(PNG)
-        (self.source / "holiday.png").write_bytes(PNG)
-        self.shot.write_bytes(PNG[:-12])
-        self.scan()
-        self.scan()
-        self.assertEqual(list(self.destination.iterdir()), [])
+        self.pipe.confirm(self.old)
         self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot, prefix="other")
+        self.pipe.confirm(self.shot, event="client-message")
+        self.pipe.confirm(self.shot, level="error")
+        self.pipe.confirm(self.shot, text=f"Starting screenshot: '{self.shot}'")
+        self.pipe.confirm(self.shot, text=f"Screenshot: '{self.shot}'\nextra")
+        self.pipe.confirm(self.destination / self.shot.name)
+        self.scan()
         self.scan()
         self.assertEqual(list(self.destination.iterdir()), [])
+        self.assertEqual(self.old.read_bytes(), PNG)
+        self.assertTrue(self.shot.is_file())
+        self.assertEqual(self.identify.call_count, 0)
+        self.assertEqual(self.pipe.commands.count(("request_log_messages", "info")), 1)
+
+    def test_flat_show_move_and_name_reuse(self):
+        for _ in range(2):
+            self.shot.write_bytes(PNG)
+            self.pipe.confirm(self.shot)
+            self.scan()
+            self.assertTrue(self.shot.exists())
+            self.scan()
+            self.assertFalse(self.shot.exists())
+        folder = self.destination / "Series"
+        self.assertEqual({p.name for p in folder.iterdir()}, {self.shot.name, "mpv-shot0001 (2).png"})
+        self.assertEqual(self.watch.count, 2)
+
+    def test_follow_new_folder_without_backfill_or_loop(self):
+        new = self.source / "Other"
+        new.mkdir()
+        preexisting = new / self.old.name
+        preexisting.write_bytes(PNG)
+        self.pipe.folder = new
+        self.pipe.confirm(preexisting)
+        self.scan()
+        self.pipe.confirm(preexisting)
+        self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot)
+        fresh = new / "Show's episode [01-23-45.678].png"
+        fresh.write_bytes(PNG)
+        self.pipe.confirm(fresh)
         self.scan()
         self.scan()
-        self.watch = Watcher(self.source, self.destination, False, self.identify)
-        self.watch.start()
+        self.assertTrue(preexisting.is_file())
+        self.assertTrue(self.shot.is_file())
+        self.assertFalse(fresh.exists())
+        self.assertEqual((self.destination / "Series" / fresh.name).read_bytes(), PNG)
+        self.assertEqual(self.watch.count, 1)
+
+    def test_changed_or_partial_file_stays_put(self):
+        partial = self.shot.with_name("partial.png")
+        partial.write_bytes(PNG[:-12])
+        self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot)
+        self.pipe.confirm(partial)
+        self.scan()
+        replacement = self.shot.with_name("other.png")
+        replacement.write_bytes(PNG)
+        replacement.replace(self.shot)
         self.scan()
         self.scan()
-        copy = self.destination / "Series" / "Season 02" / "Episode 09" / self.shot.name
-        self.assertEqual(list(self.destination.rglob("*.png")), [copy])
-        self.assertEqual(copy.read_bytes(), self.shot.read_bytes())
+        self.assertEqual(self.watch.count, 0)
+        self.assertTrue(self.shot.exists())
+        self.assertTrue(partial.exists())
 
     def test_change_during_write_cannot_reassign(self):
         self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot)
         self.scan()
-        self.identify.return_value = ("next", "other", "Other", 1, 1)
+        self.identify.return_value = ("next", "other", "Other")
         self.scan("next")
         self.assertEqual((self.destination / "Unsorted" / self.shot.name).read_bytes(), PNG)
+        self.assertFalse(self.shot.exists())
 
-    def test_stale_or_missing_playback_and_bursts(self):
+    def test_stale_playback_and_bursts(self):
         self.sample = 1
         self.scan()
         for i in range(3, 9):
-            (self.source / f"mpv-shot{i:04}.png").write_bytes(PNG)
+            path = self.source / f"mpv-shot{i:04}.png"
+            path.write_bytes(PNG)
+            self.pipe.confirm(path)
         self.scan()
         self.scan()
         self.assertEqual(len(list((self.destination / "Unsorted").iterdir())), 6)
         self.assertEqual(self.identify.call_count, 0)
 
-    def test_no_import_when_player_closed_or_watcher_stopped(self):
+    def test_unknown_show_is_distinct_from_uncertain_source(self):
+        self.identify.return_value = None
         self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot)
+        self.scan()
+        self.scan()
+        self.assertEqual((self.destination / "Unsorted" / self.shot.name).read_bytes(), PNG)
+        for folder in ("relative", self.destination, self.source / "missing"):
+            self.pipe.folder = folder
+            self.shot.write_bytes(PNG)
+            self.pipe.confirm(self.shot)
+            self.scan()
+            self.assertIsNone(self.watch.source)
+            self.assertTrue(self.shot.exists())
+
+    def test_no_move_after_disconnect_or_stop(self):
+        self.shot.write_bytes(PNG)
+        self.pipe.confirm(self.shot)
+        self.scan()
         self.scan(pids=())
+        self.assertTrue(self.pipe.closed)
         self.scan()
         self.scan()
         self.assertEqual(self.watch.count, 0)
-        (self.source / "mpv-shot0003.png").write_bytes(PNG)
+        shot = self.source / "mpv-shot0003.png"
+        shot.write_bytes(PNG)
+        self.pipe.confirm(shot)
         self.scan()
         self.watch.stopped.set()
         self.scan()
         self.assertEqual(self.watch.count, 0)
 
-    def test_matching_preset_and_reject_broad_patterns(self):
-        template = "%{media-title}" + " [%wH-%wM-%wS.%wT]"
-        shot = self.source / "My Show [01-23-45.678].png"
-        shot.write_bytes(PNG)
-        self.scan(template=template)
-        self.scan(template=template)
-        self.assertEqual(len(list(self.destination.rglob("*.png"))), 1)
-        for invalid in ("%F", "%{media-title}", "x%q", "../shot%n", "%F%F%n", "%n"):
-            self.assertIsNone(capture_pattern(invalid))
-        self.assertFalse(capture_pattern(template).fullmatch("My Show [01-67-00.1].jpg"))
-        self.assertTrue(capture_pattern("Still-%n").fullmatch("Still-00123.webp"))
-        self.assertEqual(suggested_source({"screenshot-directory": str(self.source)}), str(self.source))
-
-    def test_directory_validation_and_replacement(self):
-        for source, dest in ((self.destination, self.source), (self.source, self.source), ("", self.destination)):
-            with self.assertRaises(ValueError):
-                Watcher(source, dest, False, self.identify).start()
+    def test_destination_replacement(self):
         self.destination.rename(self.source / "previous")
         self.destination.mkdir()
         with self.assertRaises(OSError):
             self.scan()
 
-    def test_journal_compatibility_and_validation(self):
+    def test_copy_settings_keep_destination_without_authorizing_moves(self):
         prefs = self.source / "prefs.json"
         prefs.write_text("{}")
         journal = self.source / "changes.json"
-        journal.write_text('{"screenshots":{"legacy":true}}')
+        old = dict(enabled=True, source=str(self.source), destination=str(self.destination), nested=True)
+        journal.write_text(json.dumps({"screenshot_organizer": old, "screenshots": {"legacy": True}}))
         store = Store(prefs, journal, set)
-        self.assertFalse(store.organizer)
-        store.save_organizer(enabled=True, source=str(self.source), destination=str(self.destination), nested=False)
+        self.assertEqual(store.organizer, dict(destination=str(self.destination), enabled=False))
+        store.save_organizer(enabled=True)
         store.discard()
-        for invalid in (dict(enabled=1), dict(nested="yes"), dict(source="relative")):
-            with self.assertRaises(OSError):
-                store.save_organizer(**invalid)
+        with self.assertRaises(OSError):
+            store.save_organizer(enabled=True, destination="relative")
         reopened = Store(prefs, journal, set)
-        self.assertTrue(reopened.organizer["enabled"])
+        self.assertEqual(reopened.local["screenshot_organizer"], dict(enabled=True, destination=str(self.destination)))
         self.assertTrue(reopened.local["screenshots"]["legacy"])
         self.assertEqual(prefs.read_text(), "{}")

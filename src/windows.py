@@ -238,6 +238,8 @@ class MpvError(ValueError):
 
 
 class Pipe:
+    on_event = None
+
     def __init__(self, name, allowed_pids):
         self.file = open(name, "r+b", buffering=0)
         self.handle = msvcrt.get_osfhandle(self.file.fileno())
@@ -280,6 +282,9 @@ class Pipe:
                 reply = json.loads(line.decode("utf-8", errors="replace"))
                 if not isinstance(reply, dict):
                     raise OSError("Invalid MPV response.")
+                if self.on_event and "event" in reply:
+                    self.on_event(reply)
+                    continue
                 if reply.get("request_id") == self.request:
                     if reply.get("error") != "success":
                         raise MpvError(reply.get("error", "MPV rejected the setting"))

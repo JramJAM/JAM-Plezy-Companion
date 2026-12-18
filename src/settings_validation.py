@@ -84,11 +84,10 @@ def validate_local(local):
         validate_document(pending.get("before"))
         validate_document(pending.get("after"))
     _section(local, "launch_options", *LAUNCH_FLAGS)
-    organizer = _section(local, "screenshot_organizer", "enabled", "nested")
-    for field in ("source", "destination"):
-        if field in organizer or organizer.get("enabled"):
-            folder = organizer.get(field)
-            _require(valid_text(folder) and Path(folder).is_absolute(), "screenshot folders")
+    organizer = _section(local, "screenshot_organizer", "enabled")
+    if "destination" in organizer or organizer.get("enabled"):
+        folder = organizer.get("destination")
+        _require(valid_text(folder) and Path(folder).is_absolute(), "the screenshot destination")
     switcher = _section(local, "switcher", "shortcuts", "preset_override", "compact_mode")
     for name in ("defaults", "favorites", "shows", "comparison"):
         for key, ref in _section(switcher, name).items():

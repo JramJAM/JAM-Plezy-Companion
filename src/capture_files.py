@@ -1,5 +1,8 @@
-"""Publish a complete, non-destructive copy of a new Plezy screenshot."""
+"""Move completed Plezy screenshots without replacing existing files."""
 
+from contextlib import contextmanager
+import ctypes
+import errno
 import os
 from pathlib import Path
 import re
@@ -17,17 +20,8 @@ def _portable(text):
     return text
 
 
-def _folders(context, nested):
-    if context:
-        _, _, title, season, episode = context
-        name = _portable(title or "")
-        if name:
-            yield "_Unsorted" if name.casefold() == "unsorted" else name
-            if nested and all(type(n) is int and n >= 0 for n in (season, episode)):
-                yield f"Season {season:02d}"
-                yield f"Episode {episode:02d}"
-            return
-    yield "Unsorted"
+class RecoveryRequired(OSError):
+    """Stop the watcher and show the user where to look for a preserved file."""
 
 
 def _is_link(info):
@@ -37,15 +31,14 @@ def _is_link(info):
     )
 
 
-def _directory(root, folders):
+def _directory(root, context):
     if _is_link(root.lstat()):
         raise ValueError("Choose a destination folder without links.")
-    directory = root
-    for name in folders:
-        directory = directory / name
-        directory.mkdir(exist_ok=True)
-        if _is_link(directory.lstat()):
-            raise ValueError("A screenshot folder is a link.")
+    title = _portable(context[2] or "") if context else ""
+    directory = root / ("_Unsorted" if title.casefold() == "unsorted" else title or "Unsorted")
+    directory.mkdir(exist_ok=True)
+    if _is_link(directory.lstat()):
+        raise ValueError("A screenshot folder is a link.")
     return directory
 
 
@@ -71,63 +64,153 @@ def _complete(stream, extension, size):
     return False
 
 
-def _publish(temporary, source):
-    stem = _portable(source.stem) or "Screenshot"
+if os.name == "nt":
+    _move = ctypes.WinDLL("kernel32", use_last_error=True).MoveFileExW
+    _move.argtypes = ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint
+else:
+    _move = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
+
+
+def _rename(source, target):
+    """Atomically refuse any existing target, including on restoration."""
+    if os.name == "nt":
+        # MOVEFILE_WRITE_THROUGH, without REPLACE_EXISTING or COPY_ALLOWED.
+        if not _move(str(source), str(target), 8):
+            error = ctypes.get_last_error()
+            if error == 17:  # ERROR_NOT_SAME_DEVICE
+                raise OSError(errno.EXDEV, "Different volumes")
+            raise ctypes.WinError(error)
+    else:
+        # Linux renameat2 with AT_FDCWD and RENAME_NOREPLACE.
+        if _move is None:
+            raise OSError("Safe rename is unavailable.")
+        if _move(-100, os.fsencode(source), -100, os.fsencode(target), 1):
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+
+
+def _check_folder(directory, folder):
+    if not os.path.samestat(directory.lstat(), folder) or directory.resolve(strict=True) != directory:
+        raise ValueError("The screenshot destination changed.")
+
+
+def _publish(staged, original, directory, folder, identity, cancelled):
+    stem = _portable(original.stem) or "Screenshot"
     for number in range(1, 10001):
+        if cancelled():
+            raise InterruptedError("Watching stopped.")
         suffix = f" ({number})" if number > 1 else ""
-        target = temporary.with_name(stem + suffix + source.suffix)
+        target = directory / (stem + suffix + original.suffix)
+        if target.exists():
+            continue
+        _check_folder(directory, folder)
+        _check_source(staged.lstat(), identity)
         try:
-            # Both operations fail atomically if another file wins this name.
-            # POSIX rename would silently replace an existing target.
-            if os.name == "nt":
-                temporary.rename(target)
-            else:
-                os.link(temporary, target)
+            _rename(staged, target)
             return target
         except FileExistsError:
             continue
     raise FileExistsError("Too many screenshots have this name.")
 
 
-def _our_file(path, identity):
+@contextmanager
+def _claim(source, expected):
+    # An image can be replaced between stat and rename. Check what we actually
+    # took before publishing it, and never unlink the public source path.
+    recovery = Path(tempfile.mkdtemp(dir=source.parent, prefix=".plezy-recovery-"))
+    held = recovery / source.name
     try:
-        return os.path.samestat(path.lstat(), identity)
-    except FileNotFoundError:
-        return False
+        _rename(source, held)
+        try:
+            _check_source(held.lstat(), expected)
+            yield held
+        except BaseException:
+            try:
+                _rename(held, source)
+            except OSError as error:
+                raise RecoveryRequired(f"Check {recovery.name} in the source folder before restarting.") from error
+            raise
+    finally:
+        try:
+            recovery.rmdir()
+        except OSError:
+            if not held.exists():
+                raise RecoveryRequired(f"Check {recovery.name} in the source folder.")
 
 
-def file_capture(source: Path, destination: Path, context, nested: bool, expected: os.stat_result) -> Path:
-    """Copy only the observed file. Keep the original even on a successful save."""
+def _verify_copy(held, target, expected, identity):
+    if os.name != "nt":
+        # Persist the file name and its possibly new show folder.
+        for directory in (target.parent, target.parent.parent):
+            fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+    with held.open("rb") as original, target.open("rb") as copy:
+        _check_source(os.fstat(original.fileno()), expected)
+        _check_source(os.fstat(copy.fileno()), identity)
+        while chunk := original.read(1024 * 1024):
+            if copy.read(len(chunk)) != chunk:
+                raise ValueError("The saved screenshot differs from the original.")
+        if copy.read(1):
+            raise ValueError("The saved screenshot is larger than the original.")
+    _check_source(target.lstat(), identity)
+    _check_source(held.lstat(), expected)
+
+
+def _cross_volume(held, directory, folder, expected, cancelled):
+    # Only remove our privately held original after a durable, byte-for-byte
+    # verified destination is visible. Never delete an unverified public file.
+    output = tempfile.NamedTemporaryFile(dir=directory, suffix=".tmp", delete=False)
+    temporary = Path(output.name)
+    identity = None
+    try:
+        with output, held.open("rb") as stream:
+            identity = os.fstat(output.fileno())
+            remaining = expected.st_size
+            while remaining:
+                if cancelled():
+                    raise InterruptedError("Watching stopped.")
+                data = stream.read(min(remaining, 1024 * 1024))
+                if not data:
+                    raise ValueError("The screenshot was truncated.")
+                output.write(data)
+                remaining -= len(data)
+            output.flush()
+            os.fsync(output.fileno())
+        _check_source(held.lstat(), expected)
+        info = temporary.lstat()
+        if not os.path.samestat(info, identity) or info.st_size != expected.st_size:
+            raise ValueError("The temporary screenshot changed.")
+        target = _publish(temporary, held, directory, folder, info, cancelled)
+    finally:
+        if identity and temporary.exists() and os.path.samestat(temporary.lstat(), identity):
+            temporary.unlink()
+    try:
+        _check_folder(directory, folder)
+        _verify_copy(held, target, expected, info)
+        held.unlink()
+    except (ValueError, OSError) as error:
+        raise RecoveryRequired("Check the screenshot in both folders before restarting.") from error
+    return target
+
+
+def file_capture(source: Path, destination: Path, context, expected: os.stat_result, *, cancelled=lambda: False) -> Path:
+    """Move just the observed screenshot, returning its final collision-free path."""
     _check_source(source.lstat(), expected)
     with source.open("rb") as stream:
         _check_source(os.fstat(stream.fileno()), expected)
         if not _complete(stream, source.suffix.lower(), expected.st_size):
             raise ValueError("The screenshot is incomplete or unsupported.")
-        stream.seek(0)
-        directory = _directory(destination, _folders(context, nested))
-        folder = directory.lstat()
-        output = tempfile.NamedTemporaryFile(dir=directory, suffix=".tmp", delete=False)
-        temporary = Path(output.name)
-        identity = None
+    if cancelled():
+        raise InterruptedError("Watching stopped.")
+    directory = _directory(destination, context)
+    folder = directory.lstat()
+    with _claim(source, expected) as held:
         try:
-            with output:
-                identity = os.fstat(output.fileno())
-                remaining = expected.st_size
-                while remaining:
-                    data = stream.read(min(remaining, 1024 * 1024))
-                    if not data:
-                        raise ValueError("The screenshot was truncated.")
-                    output.write(data)
-                    remaining -= len(data)
-                output.flush()
-                os.fsync(output.fileno())
-            _check_source(os.fstat(stream.fileno()), expected)
-            _check_source(source.lstat(), expected)
-            if (not _our_file(directory, folder) or not _our_file(temporary, identity)
-                    or not directory.resolve(strict=True).is_relative_to(destination.resolve(strict=True))):
-                raise ValueError("The screenshot destination changed.")
-            return _publish(temporary, source)
-        finally:
-            # A replaced folder or staging name may now point at unrelated data.
-            if identity is not None and _our_file(temporary, identity):
-                temporary.unlink(missing_ok=True)
+            return _publish(held, held, directory, folder, expected, cancelled)
+        except OSError as error:
+            if error.errno != errno.EXDEV:
+                raise
+        return _cross_volume(held, directory, folder, expected, cancelled)

@@ -229,10 +229,18 @@ class Store:
 
     @property
     def organizer(self):
-        return self.local.get("screenshot_organizer", {})
+        options = self.local.get("screenshot_organizer", {})
+        if "source" in options or "nested" in options:
+            # Copy-only profiles keep their destination. Moving requires its own opt-in.
+            options = {k: v for k, v in options.items() if k not in ("source", "nested")}
+            options["enabled"] = False
+        return options
 
-    def save_organizer(self, **options):
-        self._save_local({**self.local, "screenshot_organizer": {**self.organizer, **options}})
+    def save_organizer(self, *, enabled, destination=None):
+        options = {**self.organizer, "enabled": enabled}
+        if destination is not None:
+            options["destination"] = destination
+        self._save_local({**self.local, "screenshot_organizer": options})
 
     def set_theme(self, choice):
         self._save_local({**self.local, "appearance_theme": choice})

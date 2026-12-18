@@ -1,4 +1,4 @@
-"""Non-recursive polling for new MPV screenshots. All filesystem work runs off Tk."""
+"""Follow Plezy's actual MPV screenshot notifications on a dedicated IPC connection."""
 
 from dataclasses import dataclass
 import os
@@ -8,141 +8,175 @@ import stat
 from threading import Event
 import time
 
-from capture_files import file_capture
+from capture_files import RecoveryRequired, file_capture
+from live import Pipe
 
 
-DEFAULT_TEMPLATE = "mpv-shot%n"
-EXTENSIONS = r"\.(?:jpe?g|png|webp)"
-TOKENS = {
-    "%{media-title}": r".+", "%F": r".+", "%f": r".+",
-    "%wH": r"[0-9]{2,}", "%wM": r"[0-5][0-9]", "%wS": r"[0-5][0-9]", "%wT": r"[0-9]{3}",
-    "%n": r"[0-9]{4,}", "%04n": r"[0-9]{4,}",
-}
+class FolderConflict(ValueError):
+    """An active player folder would overlap the organized files."""
 
 
-def capture_pattern(template):
-    """Support numbered shots or media names with full timestamps, never a bare wildcard."""
-    if len(template) > 255 or "/" in template or "\\" in template:
-        return None
-    parts = re.split(r"(%\{media-title\}|%[Ff]|%w[HMST]|%04n|%n)", template)
-    tokens = parts[1::2]
-    if any("%" in part for part in parts[::2]) or len(tokens) != len(set(tokens)):
-        return None
-    if sum(token in tokens for token in ("%{media-title}", "%F", "%f")) > 1:
-        return None
-    numbered = ("%n" in tokens or "%04n" in tokens) and any(c.isalpha() for c in parts[0])
-    timed = all(key in tokens for key in ("%wH", "%wM", "%wS", "%wT"))
-    if not numbered and not timed:
-        return None
-    pattern = "".join(TOKENS[part] if i % 2 else re.escape(part) for i, part in enumerate(parts))
-    return re.compile(pattern + EXTENSIONS, re.IGNORECASE)
+class CaptureFeed:
+    """Keep only completed screenshot paths. Never log or retain general player messages."""
+
+    def __init__(self, name):
+        self.name = name
+        self.pipe = None
+        self.paths = set()
+
+    def _event(self, event):
+        if (event.get("event") == "log-message" and event.get("prefix") == "cplayer"
+                and event.get("level") == "info" and isinstance(event.get("text"), str)):
+            match = re.fullmatch(r"Screenshot: '([^\x00-\x1f\ufffd]+)'\r?\n?", event["text"])
+            if match:
+                self.paths.add(Path(match[1]))
+
+    def read(self, pids):
+        if self.pipe and self.pipe.pid.value not in pids:
+            self.close()
+        if not self.pipe:
+            self.pipe = Pipe(self.name, pids)
+            self.pipe.on_event = self._event
+            self.pipe.command("request_log_messages", "info")
+        folder = self.pipe.command("get_property", "options/screenshot-directory")
+        if not isinstance(folder, str) or not folder.strip():
+            raise ValueError("No screenshot folder.")
+        # MPV expands ~ in its own environment, which can differ from Companion's.
+        expanded = self.pipe.command("expand-path", folder)
+        if not isinstance(expanded, str) or not Path(expanded).is_absolute():
+            raise ValueError("Uncertain screenshot folder.")
+        paths, self.paths = self.paths, set()
+        return Path(expanded), paths
+
+    def close(self):
+        self.paths.clear()
+        if self.pipe:
+            pipe, self.pipe = self.pipe, None
+            pipe.on_event = None
+            pipe.close()
 
 
 @dataclass
 class Candidate:
-    info: os.stat_result | None
+    info: os.stat_result
     context: tuple | None
-    changed: float
-    attempts: int = 0
+    observed: float
 
 
 class Watcher:
-    """One watch session. Never backfill files on startup or after a directory swap."""
+    """Only confirmed files from a continuously observed source are eligible."""
 
-    def __init__(self, source, destination, nested, identify):
-        self.source, self.destination = Path(source), Path(destination)
-        self.nested, self.identify = nested, identify
+    def __init__(self, destination, player):
+        self.destination = Path(destination)
+        self.feed = CaptureFeed(player.name)
+        self.identify = player.capture_context
         self.stopped = Event()
         self.pending = {}
-        self.previous = None
-        self.last = "Waiting for a new screenshot."
+        self.source = self.previous = self.pids = None
         self.count = 0
+        self.last = "Waiting for a new Plezy screenshot."
 
     def start(self):
-        if not self.source.is_absolute() or not self.destination.is_absolute():
-            raise ValueError("Choose both folders using full paths.")
-        source, destination = (folder.resolve(strict=True) for folder in (self.source, self.destination))
-        if not source.is_dir() or not destination.is_dir():
-            raise ValueError("Choose two existing folders.")
-        if source.is_relative_to(destination) or source.samefile(destination):
-            raise ValueError("Choose a destination separate from the source or inside it.")
-        if not os.access(destination, os.W_OK):
-            raise ValueError("Choose a writable destination.")
-        self.source, self.destination = source, destination
-        self.roots = source.stat(), destination.stat()
-        self.names = self._names()
+        if not self.destination.is_absolute():
+            raise ValueError("Choose a destination using a full path.")
+        destination = self.destination.resolve(strict=True)
+        if not destination.is_dir() or not os.access(destination, os.W_OK):
+            raise ValueError("Choose a writable destination folder.")
+        self.destination = destination
+        self.target = destination.stat()
+
+    def close(self):
+        self.feed.close()
+        self.pending.clear()
+        self.source = self.previous = self.pids = None
+
+    def _follow(self, source, pids):
+        folder = source.resolve(strict=True)
+        if folder.is_relative_to(self.destination) or folder.samefile(self.destination):
+            raise FolderConflict("Stop watching and choose a destination separate from the player folder "
+                                 "or inside it. The destination cannot contain the player folder.")
+        if not folder.is_dir():
+            raise ValueError("Plezy’s screenshot folder is unavailable.")
+        current = folder.stat()
+        if (self.source == source and self.folder == folder and self.pids == pids
+                and os.path.samestat(self.original, current)):
+            return True
+        self.pending.clear()
+        self.previous = None
+        self.source, self.folder, self.pids = source, folder, pids
+        self.original = current
+        self.existing = {os.path.normcase(name) for name in os.listdir(folder)}
         self.started = time.time_ns()
+        self.last = "Waiting for a new Plezy screenshot."
+        return False
 
-    def _names(self):
-        # Include unrecognized names in the baseline so changing a preset can't import old shots.
-        with os.scandir(self.source) as entries:
-            return {entry.name for entry in entries if entry.name.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))}
+    def _observe(self, paths):
+        new = {}
+        for path in paths:
+            if (path.parent != self.source or os.path.normcase(path.name) in self.existing or path.name in self.pending
+                    or path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp")):
+                continue
+            try:
+                info = (self.folder / path.name).lstat()
+            except OSError:
+                continue
+            if (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size
+                    and self.started <= info.st_mtime_ns <= time.time_ns()):
+                new[path.name] = info
+        return new
 
-    def _context(self, pids, previous, wall):
-        # The preceding scan must have seen this same session before the file appeared.
-        if not previous or not self.previous or previous[0] != self.previous[0]:
+    def _context(self, previous, playback, sampled):
+        if not previous or not playback or previous[0] != playback:
             return None
-        if not wall - 3_000_000_000 <= previous[1] <= self.previous[1] <= wall:
-            return None
-        context = self.identify(pids)
-        return context if context and context[0] == previous[0] else None
-
-    def scan(self, pids, playback, sampled, template):
-        for root, original in zip((self.source, self.destination), self.roots):
-            if not os.path.samestat(root.lstat(), original) or root.resolve(strict=True) != root:
-                raise OSError("A folder changed.")
-        pattern = capture_pattern(template)
-        names = self._names()
-        new = names - self.names
-        self.names = names
-        now = time.monotonic()
         wall = time.time_ns()
-        previous = self.previous
-        self.previous = (playback, sampled) if playback and len(pids) == 1 else None
-        if pids and pattern:
-            for name in new:
-                if pattern.fullmatch(name):
-                    self.pending.setdefault(name, Candidate(None, None, now))
+        if not wall - 3_000_000_000 <= previous[1] <= sampled <= wall:
+            return None
+        context = self.identify(self.pids)
+        return context if context and context[0] == playback else None
 
-        # Share a fresh lookup across bursts, without querying the player on idle scans.
-        context = self._context(pids, previous, wall) if self.pending else None
+    def _move_ready(self, context):
         for name, item in list(self.pending.items()):
             if self.stopped.is_set():
                 break
+            if context != item.context:
+                item.context = None
+            if time.monotonic() - item.observed < 1:
+                continue
+            del self.pending[name]
             try:
-                info = (self.source / name).lstat()
-                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_mtime_ns < self.started
-                        or (item.info and not os.path.samestat(info, item.info))):
-                    del self.pending[name]
-                    continue
-                if item.info is None:
-                    if not item.attempts and context and previous[1] <= info.st_mtime_ns <= wall:
-                        item.context = context
-                elif context != item.context:
-                    item.context = None
-                if (item.info is None or info.st_size != item.info.st_size
-                        or info.st_mtime_ns != item.info.st_mtime_ns):
-                    item.info, item.changed, item.attempts = info, now, 0
-                    continue
-                if now - item.changed < 1 or self.stopped.is_set():
-                    continue
-                result = file_capture(self.source / name, self.destination, item.context, self.nested, info)
-                self.count += 1
-                self.last = f"Last copy  ·  {result.relative_to(self.destination)}"
-                del self.pending[name]
-            except FileNotFoundError:
-                del self.pending[name]
-                self.last = "A file or folder disappeared. Check the source and destination."
+                result = file_capture(self.folder / name, self.destination, item.context, item.info,
+                                      cancelled=self.stopped.is_set)
+            except RecoveryRequired:
+                raise
             except (OSError, ValueError):
-                item.attempts += 1
-                if item.attempts >= 8:
-                    del self.pending[name]
-                    self.last = "Could not copy a screenshot. Check the original and folder permissions."
+                self.last = "Could not safely move a screenshot. Check the original and folder permissions."
+            else:
+                self.count += 1
+                self.last = f"Last move  ·  {result.relative_to(self.destination)}"
 
-        if not pattern:
-            return "Unsupported screenshot template. Use MPV’s default or a title with a full timestamp."
-        if self.pending:
-            return "Waiting for screenshots to finish saving…"
-        if not pids:
-            return "Waiting for Plezy to open."
-        return self.last
+    def scan(self, pids, playback, sampled):
+        if (not os.path.samestat(self.destination.lstat(), self.target)
+                or self.destination.resolve(strict=True) != self.destination):
+            raise OSError("The destination changed.")
+        if len(pids) != 1:
+            self.close()
+            return "Open Plezy and play a video." if not pids else "Waiting for a single Plezy player."
+        try:
+            source, paths = self.feed.read(pids)
+            ready = self._follow(source, pids)
+        except FolderConflict as error:
+            self.close()
+            return str(error)
+        except (OSError, ValueError, RuntimeError):
+            self.close()
+            return "Waiting for Plezy to confirm its screenshot folder. Enable live switching and play a video."
+        previous = self.previous
+        self.previous = (playback, sampled) if playback else None
+        new = self._observe(paths) if ready else {}
+        if new or self.pending:
+            context = self._context(previous, playback, sampled)
+            for name, info in new.items():
+                show = context if context and previous[1] <= info.st_mtime_ns else None
+                self.pending[name] = Candidate(info, show, time.monotonic())
+            self._move_ready(context)
+        return "Checking new screenshots…" if self.pending else self.last

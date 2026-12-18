@@ -139,7 +139,7 @@ def build_home(editor, page):
     editor.label(page, "Select Module", size=21, bold=True).pack(anchor="w", padx=36, pady=(30, 20))
     modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
                ("Subtitles", "Set dialogue position and size for a video or show."),
-               ("Screenshot Organizer", "Copy new Plezy screenshots into folders by show."))
+               ("Screenshot Organizer", "Move new Plezy screenshots into folders by show."))
     app, colors = editor.appearance, editor.colors
     # Expose the same border around the list and between its rows.
     module_list = app.make(tk.Frame, page, name="module_list", bg=colors.strong, padx=1, pady=1)

@@ -149,10 +149,10 @@ class LivePlayer:
                 locator, playback = playback_source(pipe, session)
                 if not locator or not playback.key:
                     return None
-                details = resolve_capture(self.detector.database, locator)
-                if (details and self.has_video(pipe) and playback_source(pipe, session)[1] == playback
+                show = resolve_capture(self.detector.database, locator)
+                if (show and self.has_video(pipe) and playback_source(pipe, session)[1] == playback
                         and self.session == session and not self.cancelled):
-                    return playback, *details
+                    return playback, *show
         except (OSError, ValueError, TypeError, AttributeError, sqlite3.Error):
             pass
         return None

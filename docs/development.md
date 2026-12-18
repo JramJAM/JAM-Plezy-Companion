@@ -58,11 +58,11 @@ Capture only the running program with synthetic content. Inspect every pixel are
 
 ## Check Screenshot Organizer
 
-Use a fresh fixture with separate source and destination folders. Start watching, navigate away, reopen the fixture and verify the saved folders and layout. Stop watching before changing folders. A fixture has no live player. Use the organizer tests to simulate captures, player transitions, unavailable metadata, collisions and partial writes.
+Use a fresh fixture with disposable folders. A fixture has no live player. The organizer tests simulate the player connection and screenshot confirmations. Verify that an older copy-only profile keeps its destination and requires an explicit start before moving. After opt-in, check reopening, stopping and changing the destination.
 
-The watcher uses the active MPV filename template. It recognizes the default numbered shots and supported title or filename templates with full playback timestamps. Use JPEG, PNG or WebP and a dedicated source. Other MPV players can generate identical names. Only new matching files observed while Plezy is open are eligible. The watcher never deletes the source. It checks container boundaries and stable file metadata without decoding the image. Linux needs a destination filesystem with hard link support for atomic publication.
+The watcher subscribes to [MPV log events](https://mpv.io/manual/stable/#json-ipc) over a separate connection to the verified Plezy process. It expands the active screenshot directory through MPV. Only a new JPEG, PNG or WebP with a matching [successful screenshot message](https://github.com/mpv-player/mpv/blob/v0.41.0/player/screenshot.c#L87-L100) can move. The wording is version dependent. Missing confirmations, uncertain folders and files present on connection or folder changes are skipped. Unknown or changing playback sends a confirmed capture to Unsorted.
 
-Show detection requires live switching and an unambiguous entry in the local Plezy cache. Verify that a stale or changing video sends the copy to Unsorted. With nesting enabled, both numbers must be available to create the season and episode folders.
+Use disposable captures to test same-volume and cross-volume moves. Check collisions, replacement races, cancellation and failed writes. Linux needs filesystem support for no-replace rename. After an interrupted move, inspect any .plezy-recovery-* directory in the source folder before restarting. Keep the original until the destination is verified.
 
 ## Verify the color picker
 

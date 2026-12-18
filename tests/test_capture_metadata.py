@@ -15,8 +15,7 @@ from shows import media_locator, resolve_capture, resolve_show
 
 
 STREAM = "https://example.invalid/videos/abc/stream"
-EPISODE = {"Id": "abc", "Type": "Episode", "SeriesId": "42", "SeriesName": "Example",
-           "ParentIndexNumber": 1, "IndexNumber": 7}
+EPISODE = {"Id": "abc", "Type": "Episode", "SeriesId": "42", "SeriesName": "Example"}
 
 
 class CaptureMetadataTests(unittest.TestCase):
@@ -46,39 +45,36 @@ class CaptureMetadataTests(unittest.TestCase):
                            [(server + ":/items", json.dumps(item)) for item in items])
             db.commit()
 
-    def test_plex_stream_and_part_with_specials(self):
+    def test_plex_stream_and_part(self):
         part = "/library/parts/11/file.mkv"
         item = {"ratingKey": "13", "type": "episode", "grandparentRatingKey": "42",
-                "grandparentTitle": "Example", "parentIndex": 0, "index": "07",
-                "Media": [{"Part": [{"key": part}]}]}
+                "grandparentTitle": "Example", "Media": [{"Part": [{"key": part}]}]}
         self.cache({"MediaContainer": {"Metadata": [item]}})
         for path in [part, "/transcode/universal/start?path=/library/metadata/13"]:
             locator = media_locator("https://example.invalid" + path)
             self.assertEqual(resolve_show(self.database, locator), ('["fixture","42"]', "Example"))
-            self.assertEqual(resolve_capture(self.database, locator), ('["fixture","42"]', "Example", 0, 7))
+            self.assertEqual(resolve_capture(self.database, locator), ('["fixture","42"]', "Example"))
 
     def test_fresh_lookup_and_verified_session(self):
         self.cache({"Items": [EPISODE]}, EPISODE)
         self.player.session = 9
         self.player.detector.show = ("old", "Stale")
         playback = playback_source(self.pipe, 9)[1]
-        self.assertEqual(self.player.capture_context({42}), (playback, '["fixture","42"]', "Example", 1, 7))
+        self.assertEqual(self.player.capture_context({42}), (playback, '["fixture","42"]', "Example"))
         self.connect.assert_called_once_with(self.player.name, {42})
         self.pipe.close.assert_called_once()
         self.cache(EPISODE, server="second")
         self.assertIsNone(self.player.capture_context({42}))
         self.assertEqual(self.player.detector.show, ("old", "Stale"))
 
-    def test_missing_title_and_conflicting_metadata(self):
-        self.cache(dict(EPISODE, SeriesName=None))
+    def test_missing_title_and_conflicting_titles(self):
+        self.cache(dict(EPISODE, SeriesName=None), dict(EPISODE, SeriesName="  "))
         self.assertIsNone(self.player.capture_context({42}))
-        self.cache(dict(EPISODE, IndexNumber=8))
+        self.cache(EPISODE, dict(EPISODE, SeriesName="Other"))
         self.assertIsNone(self.player.capture_context({42}))
 
-    def test_invalid_numbers_never_combined_across_records(self):
-        self.cache(dict(EPISODE, ParentIndexNumber=True), dict(EPISODE, IndexNumber=-1))
-        self.assertEqual(self.player.capture_context({42})[2:], ("Example", None, None))
-        self.cache(dict(EPISODE, SeriesName="Other"))
+    def test_same_title_with_different_series_is_ambiguous(self):
+        self.cache(EPISODE, dict(EPISODE, SeriesId="43"))
         self.assertIsNone(self.player.capture_context({42}))
 
     def test_video_change_during_lookup(self):

@@ -4,15 +4,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-from live import live_options
-from organizer import DEFAULT_TEMPLATE, Watcher
-
-
-def suggested_source(options):
-    folder = options.get("screenshot-directory", "~/Pictures")
-    if folder.startswith(("~/", "~\\")):
-        return str(Path.home() / folder[2:])
-    return folder if Path(folder).is_absolute() else ""
+from capture_files import RecoveryRequired
+from organizer import Watcher
 
 
 class OrganizerView:
@@ -22,10 +15,7 @@ class OrganizerView:
         self.watch = self.job = None
         self.controls = []
         saved = editor.store.organizer
-        initial = suggested_source(live_options(editor.document["active"]))
-        self.source = tk.StringVar(page, saved.get("source", initial))
         self.destination = tk.StringVar(page, saved.get("destination", ""))
-        self.nested = tk.BooleanVar(page, saved.get("nested", False))
         self.build(page)
         if saved.get("enabled"):
             self.start()
@@ -45,23 +35,20 @@ class OrganizerView:
             label.bind("<Configure>", lambda e: label.configure(wraplength=max(250, e.width - 6)))
             return label
 
-        note("Copy new Plezy screenshots into show folders while Companion is open. "
-             "Originals stay in place. Existing pictures and subfolders are skipped.")
-        for title, variable in (("Plezy screenshot folder", self.source), ("Save copies in", self.destination)):
-            editor.label(body, title, bold=True).pack(anchor="w", pady=(6, 3))
-            row = editor.appearance.make(tk.Frame, body, bg=editor.colors.bg)
-            row.pack(fill="x", pady=(0, 8))
-            entry = ttk.Entry(row, textvariable=variable, width=30)
-            entry.pack(side="left", expand=True, fill="x")
-            button = ttk.Button(row, text="Browse…", command=lambda v=variable, t=title: self.browse(v, t))
-            button.pack(side="right", padx=(10, 0))
-            self.controls.extend((entry, button))
-        nested = ttk.Checkbutton(body, text="Add season and episode folders when both are known",
-                                 variable=self.nested, style="App.TCheckbutton")
-        nested.pack(anchor="w", pady=(8, 2))
-        self.controls.append(nested)
-        note("Enable live switching for show detection. Uncertain matches go to Unsorted. "
-             "Use a dedicated source folder so other MPV players don’t add pictures.")
+        note("Move new screenshots into a folder for each show. Existing pictures stay where they are. "
+             "If Companion can’t identify the show, it moves the screenshot to Unsorted.")
+        editor.label(body, "Move screenshots to", bold=True).pack(anchor="w", pady=(10, 3))
+        row = editor.appearance.make(tk.Frame, body, bg=editor.colors.bg)
+        row.pack(fill="x", pady=(0, 10))
+        entry = ttk.Entry(row, textvariable=self.destination, width=30)
+        entry.pack(side="left", expand=True, fill="x")
+        button = ttk.Button(row, text="Browse…", command=self.browse)
+        button.pack(side="right", padx=(10, 0))
+        self.controls.extend((entry, button))
+        editor.label(body, "Plezy screenshot folder", bold=True).pack(anchor="w", pady=(8, 0))
+        self.source = note("Detected automatically while watching.")
+        note("Enable live switching and play a video. Companion follows folder changes and moves only "
+             "screenshots that Plezy confirms it saved.")
         editor.appearance.make(tk.Frame, body, bg=editor.colors.detail, height=1).pack(fill="x", pady=10)
         row = editor.appearance.make(tk.Frame, body, bg=editor.colors.bg)
         row.pack(fill="x", pady=(6, 2))
@@ -71,10 +58,10 @@ class OrganizerView:
         self.status.pack(side="left", padx=14)
         self.detail = note("")
 
-    def browse(self, variable, title):
-        folder = filedialog.askdirectory(parent=self.editor.root, title=title, mustexist=True)
+    def browse(self):
+        folder = filedialog.askdirectory(parent=self.editor.root, title="Move screenshots to", mustexist=True)
         if folder:
-            variable.set(str(Path(folder)))
+            self.destination.set(str(Path(folder)))
 
     def show(self, status, detail, role="information"):
         self.editor.appearance.configure_status(self.status, status, role)
@@ -96,12 +83,11 @@ class OrganizerView:
             self.show("Stopped for this session", "Could not save. Check settings access before reopening.", "error")
             return
         self.stop()
-        self.show("Watching is off", "Your folders and layout are saved.")
+        self.show("Watching is off", "Your destination is saved.")
 
     def start(self):
-        self.watch = Watcher(self.source.get(), self.destination.get(), self.nested.get(),
-                             self.editor.player.capture_context)
-        self.show("Checking folders…", "")
+        self.watch = Watcher(self.destination.get(), self.editor.player)
+        self.show("Checking destination…", "")
         self.task = self.pool.submit(self.watch.start)
         self.wait(starting=True)
 
@@ -113,39 +99,40 @@ class OrganizerView:
         try:
             detail = self.task.result()
             if starting:
-                options = dict(enabled=True, nested=self.watch.nested, source=str(self.watch.source),
-                               destination=str(self.watch.destination))
+                options = dict(enabled=True, destination=str(self.watch.destination))
                 if any(self.editor.store.organizer.get(k) != v for k, v in options.items()):
                     self.editor.store.save_organizer(**options)
-                self.source.set(options["source"])
                 self.destination.set(options["destination"])
                 self.scan()
                 return
         except Exception as error:
             self.stop()
-            message = "Check both folders and settings access, then start watching again."
-            if isinstance(error, ValueError) and starting:
+            message = "Check the destination and settings access, then start watching again."
+            if isinstance(error, RecoveryRequired) or (isinstance(error, ValueError) and starting):
                 message = str(error)
             if self.editor.store.organizer.get("enabled"):
-                message = "Stop watching to change folders, or reopen Companion to retry."
+                message += " Stop watching before changing the destination."
             self.show("Watching paused", message, "error")
             return
-        warning = detail.startswith(("Unsupported", "Could not", "A file"))
-        self.show(f"Watching  ·  {self.watch.count} copied", detail, "warn" if warning else "success")
+        source = self.watch.source
+        self.source.configure(text=str(source) if source else "Waiting for Plezy…")
+        warning = detail.startswith(("Could not", "Stop watching"))
+        status = f"Watching  ·  {self.watch.count} moved" if source else "Waiting for Plezy"
+        self.show(status, detail, "warn" if warning else "success" if source else "information")
         self.job = self.editor.root.after(750, self.scan)
 
     def scan(self):
         self.job = None
         editor = self.editor
-        config = editor.document if editor.live_status[0] in ("live", "partial") else editor.store.disk
-        template = live_options(config["active"]).get("screenshot-template", DEFAULT_TEMPLATE)
         self.task = self.pool.submit(self.watch.scan, frozenset(editor.pids), editor.playing_video,
-                                     editor.video_sample, template)
+                                     editor.video_sample)
         self.wait()
 
     def stop(self):
         if self.watch:
             self.watch.stopped.set()
+            self.pool.submit(self.watch.close)
+            self.source.configure(text="Detected automatically while watching.")
             self.watch = None
         if self.job is not None:
             self.editor.root.after_cancel(self.job)
@@ -153,4 +140,4 @@ class OrganizerView:
 
     def close(self):
         self.stop()
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.pool.shutdown(wait=False)

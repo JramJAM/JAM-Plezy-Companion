@@ -1,6 +1,7 @@
-"""Exercise copy safety with disposable images and folders."""
+"""Exercise move safety with disposable images and folders."""
 
 from base64 import b64decode
+import errno
 import os
 from pathlib import Path
 import sys
@@ -9,12 +10,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from capture_files import file_capture
+import capture_files
+from capture_files import RecoveryRequired, file_capture
 
 
 PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8"
                 "YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAALSURBVBhXY2AAAgAABQABqtXIUQAAAABJRU5ErkJggg==")
-SHOW = ("playing", "key", "Café: Spring", 0, 7)
+SHOW = ("playing", "key", "Café: Spring")
 
 
 class CaptureFileTests(unittest.TestCase):
@@ -27,29 +29,31 @@ class CaptureFileTests(unittest.TestCase):
         self.destination = self.root / "Organized"
         self.destination.mkdir()
 
-    def save(self, context=SHOW, nested=True):
-        return file_capture(self.source, self.destination, context, nested, self.source.lstat())
+    def save(self, context=SHOW, **options):
+        return file_capture(self.source, self.destination, context, self.source.lstat(), **options)
 
-    def test_new_copy_without_overwriting_any_names(self):
-        folder = self.destination / "Café_ Spring" / "Season 00" / "Episode 07"
+    def test_move_without_overwriting_any_names(self):
+        folder = self.destination / "Café_ Spring"
         folder.mkdir(parents=True)
         existing = folder / self.source.name
         existing.write_bytes(b"unrelated")
         self.assertEqual(self.save(), folder / "mpv-shot0001 (2).png")
+        self.assertFalse(self.source.exists())
+        self.source.write_bytes(PNG)
         self.assertEqual(self.save(), folder / "mpv-shot0001 (3).png")
         self.assertEqual(existing.read_bytes(), b"unrelated")
-        self.assertEqual(self.source.read_bytes(), PNG)
-        self.source.write_bytes(b"changed")
+        self.assertFalse(self.source.exists())
+        self.assertEqual(list(self.root.iterdir()), [self.destination])
         self.assertEqual((folder / "mpv-shot0001 (2).png").read_bytes(), PNG)
         self.assertEqual(list(folder.glob("*.tmp")), [])
 
     def test_fallback_paths_and_portable_names(self):
         self.assertEqual(self.save(None).parent, self.destination / "Unsorted")
-        self.assertEqual(self.save(nested=False).parent, self.destination / "Café_ Spring")
         for title, expected in [("..", "Unsorted"), ("Unsorted", "_Unsorted"), ("NUL.txt", "_NUL.txt"),
                                 ("../Top\\Name. ", "_Top_Name"), ("界" * 200, "界" * 40)]:
             with self.subTest(title=title):
-                filed = self.save(("playing", "key", title, 1, None))
+                self.source.write_bytes(PNG)
+                filed = self.save(("playing", "key", title))
                 self.assertEqual(filed.parent, self.destination / expected)
 
     def test_require_matching_container_boundaries(self):
@@ -72,17 +76,123 @@ class CaptureFileTests(unittest.TestCase):
         os.utime(replacement, ns=(observed.st_atime_ns, observed.st_mtime_ns))
         replacement.replace(self.source)
         with self.assertRaises(ValueError):
-            file_capture(self.source, self.destination, None, False, observed)
+            file_capture(self.source, self.destination, None, observed)
         self.assertEqual(list(self.destination.iterdir()), [])
 
-    def test_in_progress_and_failed_writes_do_not_publish_or_leave_debris(self):
+    def test_collision_during_publication_never_overwrites(self):
+        rename = capture_files._rename
+        existing = self.destination / "Unsorted" / self.source.name
+
+        def race(source, target):
+            if target == existing:
+                target.write_bytes(b"another file")
+            rename(source, target)
+
+        with patch("capture_files._rename", side_effect=race):
+            moved = self.save(None)
+        self.assertEqual(existing.read_bytes(), b"another file")
+        self.assertEqual(moved.read_bytes(), PNG)
+        self.assertFalse(self.source.exists())
+
+    def test_capture_still_changing_after_claim(self):
+        def append():
+            if not self.source.exists():
+                held, = self.root.glob(".plezy-recovery-*")
+                (held / self.source.name).write_bytes(PNG + b"more")
+            return False
+
+        with self.assertRaises(ValueError):
+            self.save(None, cancelled=append)
+        self.assertEqual(self.source.read_bytes(), PNG + b"more")
+        self.assertEqual(list((self.destination / "Unsorted").iterdir()), [])
+
+    def force_cross_volume(self):
+        # Keep actual filesystem operations for claim, publication and recovery.
+        rename = capture_files._rename
+
+        def move(source, target):
+            if source.name == self.source.name and target.parent.parent == self.destination:
+                raise OSError(errno.EXDEV, "Different volumes")
+            rename(source, target)
+
+        override = patch("capture_files._rename", side_effect=move)
+        override.start()
+        self.addCleanup(override.stop)
+
+    def test_cross_volume_move_and_preexisting_target(self):
+        self.force_cross_volume()
+        folder = self.destination / "Unsorted"
+        folder.mkdir()
+        existing = folder / self.source.name
+        existing.write_bytes(b"untouched")
+        target = self.save(None)
+        self.assertEqual(target.read_bytes(), PNG)
+        self.assertEqual(existing.read_bytes(), b"untouched")
+        self.assertEqual(set(folder.iterdir()), {existing, target})
+        self.assertEqual(list(self.root.iterdir()), [self.destination])
+
+    def test_failed_cross_volume_write_restores_original(self):
+        self.force_cross_volume()
         with patch("capture_files.os.fsync", side_effect=OSError("full")), self.assertRaises(OSError):
             self.save(None)
         self.assertEqual(self.source.read_bytes(), PNG)
-        with patch("capture_files.os.fsync", side_effect=lambda _: self.source.write_bytes(PNG + b"more")):
-            with self.assertRaises(ValueError):
-                self.save(None)
         self.assertEqual(list((self.destination / "Unsorted").iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), {self.source, self.destination})
+
+    def test_restore_does_not_overwrite_new_file(self):
+        self.force_cross_volume()
+
+        def conflict(_):
+            self.source.write_bytes(b"new capture")
+            raise OSError("full")
+
+        with patch("capture_files.os.fsync", side_effect=conflict), self.assertRaises(RecoveryRequired) as caught:
+            self.save(None)
+        self.assertEqual(self.source.read_bytes(), b"new capture")
+        held, = self.root.glob(".plezy-recovery-*")
+        self.assertIn(held.name, str(caught.exception))
+        self.assertEqual((held / self.source.name).read_bytes(), PNG)
+
+    def test_failed_verification_preserves_both_files(self):
+        self.force_cross_volume()
+        verify = capture_files._verify_copy
+
+        def change_target(held, target, expected, identity):
+            target.write_bytes(b"changed")
+            verify(held, target, expected, identity)
+
+        with patch("capture_files._verify_copy", side_effect=change_target), self.assertRaises(RecoveryRequired):
+            self.save(None)
+        self.assertEqual(self.source.read_bytes(), PNG)
+        self.assertEqual((self.destination / "Unsorted" / self.source.name).read_bytes(), b"changed")
+
+    def test_replacement_during_claim_is_restored(self):
+        rename = capture_files._rename
+        old = self.root / "old.png"
+
+        def replace(source, target):
+            if source == self.source:
+                source.rename(old)
+                source.write_bytes(b"new file")
+            rename(source, target)
+
+        with patch("capture_files._rename", side_effect=replace), self.assertRaises(ValueError):
+            self.save(None)
+        self.assertEqual(self.source.read_bytes(), b"new file")
+        self.assertEqual(old.read_bytes(), PNG)
+        self.assertEqual(list((self.destination / "Unsorted").iterdir()), [])
+
+    def test_cancel_after_claim_or_during_copy(self):
+        with self.assertRaises(InterruptedError):
+            self.save(None, cancelled=lambda: not self.source.exists())
+        self.assertEqual(self.source.read_bytes(), PNG)
+        self.force_cross_volume()
+        folder = self.destination / "Unsorted"
+        with self.assertRaises(InterruptedError):
+            self.save(None, cancelled=lambda: any(folder.glob("*.tmp")))
+        self.assertEqual(self.source.read_bytes(), PNG)
+        self.assertEqual(list(folder.iterdir()), [])
+        self.assertEqual(set(self.root.iterdir()), {self.source, self.destination})
 
     def test_do_not_follow_redirected_paths(self):
         outside = self.root / "Outside"
@@ -109,6 +219,7 @@ class CaptureFileTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "Windows locks open staging files")
     def test_do_not_publish_or_remove_a_replaced_staging_file(self):
+        self.force_cross_volume()
         folder = self.destination / "Unsorted"
 
         def replace_folder(_):

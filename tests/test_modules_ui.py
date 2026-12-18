@@ -243,7 +243,8 @@ class ModuleTests(unittest.TestCase):
             self.root.update()
             self.assertEqual(editor.page, "Select Module")
 
-    def test_organizer_opt_in_copy_stop_and_reopen(self):
+    def test_organizer_opt_in_move_stop_and_reopen(self):
+        from test_organizer import FixturePipe
         from test_capture_files import PNG
 
         def wait_for(predicate):
@@ -263,29 +264,29 @@ class ModuleTests(unittest.TestCase):
         view = editor.organizer
         self.assertIsNone(view.watch)
         source = self.store.journal.parent.resolve()
-        dest = source / "Copies"
+        dest = source / "Organized"
         dest.mkdir()
-        view.source.set(str(source))
-        view.destination.set(str(source))
+        view.destination.set("relative")
         view.toggle.invoke()
         wait_for(lambda: view.watch is None)
         self.assertFalse(self.store.organizer)
         view.destination.set(str(dest))
-        view.nested.set(True)
-        context = ("sample", "id", "Rain", 3, 4)
-        with patch.object(editor.player, "capture_context", return_value=context):
+        pipe = FixturePipe(source)
+        with (patch.object(editor.player, "capture_context", return_value=("sample", "id", "Rain")),
+              patch("organizer.Pipe", return_value=pipe)):
             view.toggle.invoke()
-            wait_for(lambda: "0 copied" in view.status["text"])
+            wait_for(lambda: "0 moved" in view.status["text"])
+        self.assertEqual(view.source["text"], str(source))
         self.assertTrue(Store(self.store.preferences, self.store.journal, set).organizer["enabled"])
         editor.open_page("Conf Control")
         shot = source / "mpv-shot0001.png"
         shot.write_bytes(PNG)
-        wait_for(lambda: "1 copied" in view.status["text"])
-        self.assertEqual((dest / "Rain" / "Season 03" / "Episode 04" / shot.name).read_bytes(), PNG)
-        self.assertTrue(shot.exists())
+        pipe.confirm(shot)
+        wait_for(lambda: "1 moved" in view.status["text"])
+        self.assertEqual((dest / "Rain" / shot.name).read_bytes(), PNG)
+        self.assertFalse(shot.exists())
         view.toggle.invoke()
         saved = Store(self.store.preferences, self.store.journal, set).organizer
-        self.assertFalse(saved["enabled"])
-        self.assertTrue(saved["nested"])
-        self.assertEqual(saved["destination"], str(dest))
+        self.assertEqual(saved, dict(enabled=False, destination=str(dest)))
         self.assertIsNone(view.watch)
+        wait_for(lambda: pipe.closed)
