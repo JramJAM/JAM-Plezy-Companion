@@ -56,6 +56,14 @@ Check create, duplicate, edit, apply, delete, favorites, both switcher modes, A/
 
 Capture only the running program with synthetic content. Inspect every pixel area for private information, exclude metadata, place reviewed PNGs in docs/screenshots and embed them in the root README. After visual review, updating the exact SHA-256 entries also requires an authorized coordinated update of the shared Linux scanner pin. Until then retain new captures separately. Review the guard diff, reinstall it and rerun both suites.
 
+## Check Screenshot Organizer
+
+Use a fresh fixture with separate source and destination folders. Start watching, navigate away, reopen the fixture and verify the saved folders and layout. Stop watching before changing folders. A fixture has no live player. Use the organizer tests to simulate captures, player transitions, unavailable metadata, collisions and partial writes.
+
+The watcher uses the active MPV filename template. It recognizes the default numbered shots and supported title or filename templates with full playback timestamps. Use JPEG, PNG or WebP and a dedicated source. Other MPV players can generate identical names. Only new matching files observed while Plezy is open are eligible. The watcher never deletes the source. It checks container boundaries and stable file metadata without decoding the image. Linux needs a destination filesystem with hard link support for atomic publication.
+
+Show detection requires live switching and an unambiguous entry in the local Plezy cache. Verify that a stale or changing video sends the copy to Unsorted. With nesting enabled, both numbers must be available to create the season and episode folders.
+
 ## Verify the color picker
 
 Verify that the palette and mode buttons have matching hit areas and show a tooltip below each button on hover or keyboard focus. The icon shows the current appearance, including custom colors. A sun means light and a moon means dark. Check that switching to the opposite mode follows the desktop when it matches or remembers an override across restarts. During contrast, the mode button clears the override without disabling contrast.

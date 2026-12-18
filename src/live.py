@@ -1,11 +1,13 @@
 """Apply presets to Plezy's embedded MPV player over local IPC."""
 
+from contextlib import closing
 import hashlib
+import sqlite3
 import sys
 from typing import NamedTuple
 
 from presets import option_lines
-from shows import ShowDetector, media_locator, video_key
+from shows import ShowDetector, media_locator, resolve_capture, video_key
 if sys.platform == "win32":
     from windows import MpvError, Pipe
 else:
@@ -132,6 +134,26 @@ class LivePlayer:
             finally:
                 pipe.close()
         except (OSError, ValueError):
+            pass
+        return None
+
+    def capture_context(self, pids):
+        """Check a dedicated IPC connection on both sides of a fresh cache lookup."""
+        if self.cancelled or not pids:
+            return None
+        session = self.session
+        try:
+            with closing(Pipe(self.name, pids)) as pipe:
+                if not self.has_video(pipe):
+                    return None
+                locator, playback = playback_source(pipe, session)
+                if not locator or not playback.key:
+                    return None
+                details = resolve_capture(self.detector.database, locator)
+                if (details and self.has_video(pipe) and playback_source(pipe, session)[1] == playback
+                        and self.session == session and not self.cancelled):
+                    return playback, *details
+        except (OSError, ValueError, TypeError, AttributeError, sqlite3.Error):
             pass
         return None
 

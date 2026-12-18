@@ -18,7 +18,7 @@ from git_privacy import SCREENSHOTS, PRIVATE_TEXT
 NAME = "JAM Plezy Companion"
 LAUNCHER = NAME + ".cmd"
 COMMON = (
-    "desktop.py", "modern-color-schemes.json",
+    "desktop.py", "modern-color-schemes.json", "capture_files.py", "organizer.py", "organizer_view.py",
     "appearance.py", "config_view.py", "workbench.py", "subtitles.py", "editor.py", "live.py", "presets.py",
     "settings_validation.py", "show_library.py", "shows.py", "switcher.py",
     "theme_dialogs.py", "theme_library.py", "theme_picker.py", "viewport.py",

@@ -211,7 +211,7 @@ class ModuleTests(unittest.TestCase):
     def test_module_cards_navigation_and_startup_commands(self):
         editor = self.editor
         self.assertEqual(list(editor.navigation),
-                         ["Select Module", "Conf Control", "Subtitles", "Per-Show Settings"])
+                         ["Select Module", "Conf Control", "Subtitles", "Screenshot Organizer", "Per-Show Settings"])
         self.assertEqual(set(editor.launch_vars), {"auto_launch", "open_switcher", "minimize_editor"})
         self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
         home = editor.pages["Select Module"]
@@ -220,17 +220,19 @@ class ModuleTests(unittest.TestCase):
         group = home.children["module_list"]
         heading = next(w for w in home.winfo_children() if isinstance(w, tk.Label))
         self.assertLess(heading.winfo_y() + heading.winfo_height(), group.winfo_y())
-        first, second = group.winfo_children()
+        first, second, third = group.winfo_children()
         self.assertGreater(first.winfo_y(), 0)
         self.assertLess(first.winfo_y() + first.winfo_height(), second.winfo_y())
-        self.assertLess(second.winfo_y() + second.winfo_height(), group.winfo_height())
-        for card in (first, second):
+        self.assertLess(second.winfo_y() + second.winfo_height(), third.winfo_y())
+        self.assertLess(third.winfo_y() + third.winfo_height(), group.winfo_height())
+        for card in (first, second, third):
             self.assertGreater(card.winfo_x(), 0)
             self.assertLess(card.winfo_x() + card.winfo_width(), group.winfo_width())
-        buttons = [child for card in (first, second) for child in card.winfo_children()
+        buttons = [child for card in (first, second, third) for child in card.winfo_children()
                    if isinstance(child, ttk.Button)]
-        self.assertEqual([button["text"] for button in buttons], ["Open Conf Control", "Open Subtitles"])
-        for card, button in zip((first, second), buttons):
+        self.assertEqual([button["text"] for button in buttons],
+                         ["Open Conf Control", "Open Subtitles", "Open Screenshot Organizer"])
+        for card, button in zip((first, second, third), buttons):
             self.click(card)
             self.assertEqual(editor.page, button["text"].removeprefix("Open "))
             editor.navigation["Select Module"].invoke()
@@ -240,3 +242,50 @@ class ModuleTests(unittest.TestCase):
             editor.navigation["Select Module"].invoke()
             self.root.update()
             self.assertEqual(editor.page, "Select Module")
+
+    def test_organizer_opt_in_copy_stop_and_reopen(self):
+        from test_capture_files import PNG
+
+        def wait_for(predicate):
+            deadline = time.monotonic() + 6
+            while not predicate() and time.monotonic() < deadline:
+                self.root.update()
+                time.sleep(.02)
+            self.assertTrue(predicate(), view.detail["text"])
+
+        editor = self.editor
+        self.root.after_cancel(editor.tick_job)
+        editor.tick_job = None
+        editor.pids = {42}
+        editor.playing_video = "sample"
+        editor.video_sample = time.time_ns() - 100_000_000
+        editor.navigation["Screenshot Organizer"].invoke()
+        view = editor.organizer
+        self.assertIsNone(view.watch)
+        source = self.store.journal.parent.resolve()
+        dest = source / "Copies"
+        dest.mkdir()
+        view.source.set(str(source))
+        view.destination.set(str(source))
+        view.toggle.invoke()
+        wait_for(lambda: view.watch is None)
+        self.assertFalse(self.store.organizer)
+        view.destination.set(str(dest))
+        view.nested.set(True)
+        context = ("sample", "id", "Rain", 3, 4)
+        with patch.object(editor.player, "capture_context", return_value=context):
+            view.toggle.invoke()
+            wait_for(lambda: "0 copied" in view.status["text"])
+        self.assertTrue(Store(self.store.preferences, self.store.journal, set).organizer["enabled"])
+        editor.open_page("Conf Control")
+        shot = source / "mpv-shot0001.png"
+        shot.write_bytes(PNG)
+        wait_for(lambda: "1 copied" in view.status["text"])
+        self.assertEqual((dest / "Rain" / "Season 03" / "Episode 04" / shot.name).read_bytes(), PNG)
+        self.assertTrue(shot.exists())
+        view.toggle.invoke()
+        saved = Store(self.store.preferences, self.store.journal, set).organizer
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["nested"])
+        self.assertEqual(saved["destination"], str(dest))
+        self.assertIsNone(view.watch)

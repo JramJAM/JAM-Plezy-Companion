@@ -173,7 +173,13 @@ def _download_matches(db, database, value):
             yield server, series
 
 
-def resolve_show(database, locator):
+def _number(value):
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{1,6}", value):
+        value = int(value)
+    return value if type(value) is int and 0 <= value <= 999999 else None
+
+
+def _series_records(database, locator):
     kind, value, host = locator
     machine = re.search(r"(?:^|\.)([0-9a-f]{40})\.plex\.direct$", host or "")
     matches = {}
@@ -204,20 +210,49 @@ def resolve_show(database, locator):
                         continue
                     if hit:
                         series = item.get("grandparentRatingKey") if item.get("type") == "episode" else None
-                        matches[server, series if _identity(series) else None] = _title(item.get("grandparentTitle"))
+                        matches.setdefault((server, series if _identity(series) else None), []).append((
+                            _title(item.get("grandparentTitle")), _number(item.get("parentIndex")),
+                            _number(item.get("index"))))
             elif kind == "item" and endpoint:
                 for item in _records(data.get("Items", [data])):
                     if str(item.get("Id", "")).casefold() == value.casefold():
                         series = item.get("SeriesId") if item.get("Type") == "Episode" else None
-                        matches[server, series if _identity(series) else None] = _title(item.get("SeriesName"))
+                        matches.setdefault((server, series if _identity(series) else None), []).append((
+                            _title(item.get("SeriesName")), _number(item.get("ParentIndexNumber")),
+                            _number(item.get("IndexNumber"))))
         if kind == "file" and not matches:
             for server, series in _download_matches(db, database, value):
-                matches[server, series] = None
+                matches[server, series] = [(None, None, None)]
     if len(matches) == 1:
-        (server, series), name = next(iter(matches.items()))
+        (server, series), records = next(iter(matches.items()))
         if _identity(server) and _identity(series):
-            return json.dumps([server, str(series)], separators=(",", ":")), name or "Downloaded series"
+            return json.dumps([server, str(series)], separators=(",", ":")), records
     return None
+
+
+def resolve_show(database, locator):
+    if result := _series_records(database, locator):
+        identity, records = result
+        return identity, records[-1][0] or "Downloaded series"
+    return None
+
+
+def resolve_capture(database, locator):
+    """Only file under an actual title, with no conflicting cached episode details."""
+    result = _series_records(database, locator)
+    if not result:
+        return None
+    identity, records = result
+    titles = {title.strip() for title, _, _ in records if title and title.strip()}
+    seasons = {season for _, season, _ in records if season is not None}
+    episodes = {episode for _, _, episode in records if episode is not None}
+    if len(titles) != 1 or len(seasons) > 1 or len(episodes) > 1:
+        return None
+    # Never assemble a season/episode pair from two incomplete records.
+    for _, season, episode in records:
+        if season is not None and episode is not None:
+            return identity, titles.pop(), season, episode
+    return identity, titles.pop(), None, None
 
 
 def cached_show_titles(database, missing, stop=None):

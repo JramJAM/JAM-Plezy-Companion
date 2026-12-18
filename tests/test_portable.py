@@ -32,7 +32,8 @@ class PortableTests(unittest.TestCase):
                 app = folder / "app"
                 self.assertEqual((app / "linux_start.py").exists(), linux)
                 self.assertEqual((app / "windows.py").exists(), not linux)
-                for name in ("editor.py", "modern-color-schemes.json", "README.md"):
+                for name in ("editor.py", "organizer.py", "organizer_view.py", "capture_files.py",
+                             "modern-color-schemes.json", "README.md"):
                     self.assertTrue((app / name).is_file())
                 self.assertIn("`app/README.md`", (app / "README.md").read_text(encoding="utf-8"))
                 self.assertEqual((app / "README.md").read_bytes(), (ROOT / "README.md").read_bytes())

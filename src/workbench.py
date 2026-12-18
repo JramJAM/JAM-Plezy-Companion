@@ -138,7 +138,8 @@ def menu_indicators(menu, app):
 def build_home(editor, page):
     editor.label(page, "Select Module", size=21, bold=True).pack(anchor="w", padx=36, pady=(30, 20))
     modules = (("Conf Control", "Edit MPV presets and switch them during playback."),
-               ("Subtitles", "Set dialogue position and size for a video or show."))
+               ("Subtitles", "Set dialogue position and size for a video or show."),
+               ("Screenshot Organizer", "Copy new Plezy screenshots into folders by show."))
     app, colors = editor.appearance, editor.colors
     # Expose the same border around the list and between its rows.
     module_list = app.make(tk.Frame, page, name="module_list", bg=colors.strong, padx=1, pady=1)
@@ -151,7 +152,7 @@ def build_home(editor, page):
         icon.pack(side="left", padx=20)
         draw_icon(icon, i, app)
         action = ttk.Button(card, text=f"Open {name}", command=lambda name=name: editor.open_page(name),
-                            style="TButton" if i else "Accent.TButton", width=16)
+                            style="TButton" if i else "Accent.TButton", width=-23)
         action.pack(side="right", padx=20)
         title = editor.label(card, name, bg=bg, size=14, bold=True)
         title.pack(anchor="w", pady=(22, 1))
@@ -176,9 +177,13 @@ def draw_icon(canvas, index, app):
             for x, y in ((16, 12), (33, 24), (21, 36)):
                 canvas.create_line(4, y, 44, y, width=stroke, fill=ink)
                 canvas.create_oval(x - 4, y - 4, x + 4, y + 4, fill=canvas["bg"], outline=ink, width=stroke)
-        else:
+        elif index == 1:
             canvas.create_rectangle(3, 9, 45, 39, width=stroke, outline=ink)
             canvas.create_text(24, 24, text="CC", font=app.typeface(13, bold=True), fill=ink)
+        else:
+            canvas.create_rectangle(3, 7, 45, 41, width=stroke, outline=ink)
+            canvas.create_oval(29, 13, 36, 20, width=stroke, outline=ink)
+            canvas.create_line(4, 34, 16, 20, 28, 33, 35, 26, 44, 35, width=stroke, fill=ink)
         canvas.scale("all", 0, 0, size / 48, size / 48)
     app.root.bind("<<AppearanceChanged>>", draw, add="+")
     draw()

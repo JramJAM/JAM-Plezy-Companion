@@ -227,6 +227,13 @@ class Store:
             local["scope_width"] = width
         self._save_local(local)
 
+    @property
+    def organizer(self):
+        return self.local.get("screenshot_organizer", {})
+
+    def save_organizer(self, **options):
+        self._save_local({**self.local, "screenshot_organizer": {**self.organizer, **options}})
+
     def set_theme(self, choice):
         self._save_local({**self.local, "appearance_theme": choice})
 

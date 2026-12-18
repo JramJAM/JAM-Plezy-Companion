@@ -276,7 +276,9 @@ class EditorTests(unittest.TestCase):
         e.playing_locator = ("file", "example", "")
         e.refresh_subtitles()
         e.subtitle_size.set(125)
-        with patch.object(e.player, "current_locator", return_value=e.playing_locator), patch.object(e, "poll_live"):
+        # Keep the periodic fixture tick consistent with the simulated playback during both callbacks.
+        with (patch.object(e, "find_plezy", return_value={42}), patch.object(e, "poll_live"),
+              patch.object(e.player, "current_locator", return_value=e.playing_locator)):
             e.save_subtitles()
             e.save(activate=True)
             self.wait_for_checks()

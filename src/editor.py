@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk
 
 import workbench
+from organizer_view import OrganizerView
 from config_view import build_config_view
 from subtitles import build_subtitles
 from appearance import Appearance, AppearanceNotifications
@@ -64,6 +65,7 @@ class Editor:
         self.live_task = None
         self.live_status = ("off", ())
         self.live_query = None
+        self.live_started = self.video_sample = 0
         self.playing_locator = self.playing_show = self.pending_show_choice = None
         self.playing_video = self.temporary_subtitles = None
         self.preset_context = None
@@ -183,13 +185,14 @@ class Editor:
         self.viewport = Viewport(root, self.appearance)
         content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         self.pages = {name: self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-                      for name in ("Select Module", "Conf Control", "Subtitles", "Per-Show Settings")}
+                      for name in ("Select Module", "Conf Control", "Subtitles", "Screenshot Organizer", "Per-Show Settings")}
         workbench.build_toolbar(self, LAUNCH_OPTIONS)
         self.build_footer(self.viewport.body)
         content.pack(fill="both", expand=True)
         workbench.build_home(self, self.pages["Select Module"])
         self.build_configuration(self.pages["Conf Control"])
         build_subtitles(self, self.pages["Subtitles"])
+        self.organizer = OrganizerView(self, self.pages["Screenshot Organizer"])
         self.show_library = ShowLibrary(self.pages["Per-Show Settings"], self)
         self.open_page("Select Module")
         root.bind("<Control-s>", lambda _: self.page == "Conf Control" and self.save())
@@ -1136,6 +1139,7 @@ class Editor:
                 except Exception:
                     self.live_status, locator, show, active, video = ("waiting", ()), None, None, False, None
                     self.error = "Playback could not be checked. Reload to retry."
+                self.video_sample = self.live_started if active else 0
                 if video != self.playing_video:
                     self.temporary_subtitles = None
                     self.playing_video = video
@@ -1146,6 +1150,7 @@ class Editor:
         if self.live_task is None:
             self.live_query = (query[0], query[1], self.document["active"], self.store.subtitles,
                                global_settings, self.store.video_subtitles, self.temporary_subtitles)
+            self.live_started = time.time_ns()
             self.live_task = self.pool.submit(self.player.poll, *self.live_query)
 
     def observe_show(self, locator, show):
@@ -1323,6 +1328,7 @@ class Editor:
                 except OSError:
                     messagebox.showerror("Window position not saved",
                                          "Your previous window position was kept.", parent=self.root)
+            self.organizer.close()
             self.show_library.close()
             if self.switcher:
                 self.switcher.flush_opacity()
