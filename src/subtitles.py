@@ -193,7 +193,7 @@ def build_subtitles(editor, page):
     editor.scope_divider = divider = ScopeDivider(editor, page)
     left, right = divider.controls, divider.scope
     app, colors = editor.appearance, editor.colors
-    editor.label(left, "Subtitles", size=15, bold=True, bg=colors.panel).pack(anchor="w")
+    editor.label(left, "Subtitle Control", size=15, bold=True, bg=colors.panel).pack(anchor="w")
     app.make(tk.Frame, left, bg=colors.detail, height=1).pack(fill="x", pady=16)
     editor.label(left, "Primary dialogue position", size=12, bold=True, bg=colors.panel).pack(anchor="w")
     editor.subtitle_position = PositionSelector(editor, left)

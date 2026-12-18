@@ -41,7 +41,7 @@ class ModuleTests(unittest.TestCase):
         self.store.disk["active"] = editor.document["active"] = editor.player.line
         editor.playing_video = playback
         editor.shortcut_video_active = True
-        editor.open_page("Subtitles")
+        editor.open_page("Subtitle Control")
         editor.refresh_subtitles()
         self.root.deiconify()
         self.root.update()
@@ -111,7 +111,7 @@ class ModuleTests(unittest.TestCase):
 
     def test_position_buttons_and_scope(self):
         editor = self.editor
-        editor.open_page("Subtitles")
+        editor.open_page("Subtitle Control")
         selector = editor.subtitle_position
         self.assertTrue(all(button.instate(["disabled"]) for button in selector.buttons))
         editor.global_override.set(True)
@@ -128,7 +128,7 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(editor.subtitle_save.instate(["disabled"]))
 
     def show_scope(self):
-        self.editor.open_page("Subtitles")
+        self.editor.open_page("Subtitle Control")
         self.root.geometry("1400x760")
         self.root.deiconify()
         self.root.update()
@@ -212,7 +212,7 @@ class ModuleTests(unittest.TestCase):
     def test_module_cards_navigation_and_startup_commands(self):
         editor = self.editor
         self.assertEqual(list(editor.navigation),
-                         ["Select Module", "Conf Control", "Subtitles", "Screenshot Sorter", "Per-Show Settings"])
+                         ["Select Module", "Conf Control", "Subtitle Control", "Screenshot Sorter", "Per-Show Settings"])
         self.assertEqual(set(editor.launch_vars),
                          {"auto_launch", "open_switcher", "minimize_editor", "start_screenshot_watching"})
         self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
@@ -233,7 +233,7 @@ class ModuleTests(unittest.TestCase):
         buttons = [child for card in (first, second, third) for child in card.winfo_children()
                    if isinstance(child, ttk.Button)]
         self.assertEqual([button["text"] for button in buttons],
-                         ["Open Conf Control", "Open Subtitles", "Open Screenshot Sorter"])
+                         ["Open Conf Control", "Open Subtitle Control", "Open Screenshot Sorter"])
         for card, button in zip((first, second, third), buttons):
             self.click(card)
             self.assertEqual(editor.page, button["text"].removeprefix("Open "))
