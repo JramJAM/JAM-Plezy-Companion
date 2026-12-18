@@ -186,14 +186,14 @@ class Editor:
         self.viewport = Viewport(root, self.appearance)
         content = self.appearance.make(tk.Frame, self.viewport.body, bg=self.colors.bg)
         self.pages = {name: self.appearance.make(tk.Frame, content, bg=self.colors.bg)
-                      for name in ("Select Module", "Conf Control", "Subtitles", "Screenshot Organizer", "Per-Show Settings")}
+                      for name in ("Select Module", "Conf Control", "Subtitles", "Screenshot Sorter", "Per-Show Settings")}
         workbench.build_toolbar(self, LAUNCH_OPTIONS)
         self.build_footer(self.viewport.body)
         content.pack(fill="both", expand=True)
         workbench.build_home(self, self.pages["Select Module"])
         self.build_configuration(self.pages["Conf Control"])
         build_subtitles(self, self.pages["Subtitles"])
-        self.organizer = OrganizerView(self, self.pages["Screenshot Organizer"])
+        self.organizer = OrganizerView(self, self.pages["Screenshot Sorter"])
         self.show_library = ShowLibrary(self.pages["Per-Show Settings"], self)
         self.open_page("Select Module")
         root.bind("<Control-s>", lambda _: self.page == "Conf Control" and self.save())

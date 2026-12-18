@@ -212,7 +212,7 @@ class ModuleTests(unittest.TestCase):
     def test_module_cards_navigation_and_startup_commands(self):
         editor = self.editor
         self.assertEqual(list(editor.navigation),
-                         ["Select Module", "Conf Control", "Subtitles", "Screenshot Organizer", "Per-Show Settings"])
+                         ["Select Module", "Conf Control", "Subtitles", "Screenshot Sorter", "Per-Show Settings"])
         self.assertEqual(set(editor.launch_vars),
                          {"auto_launch", "open_switcher", "minimize_editor", "start_screenshot_watching"})
         self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
@@ -233,7 +233,7 @@ class ModuleTests(unittest.TestCase):
         buttons = [child for card in (first, second, third) for child in card.winfo_children()
                    if isinstance(child, ttk.Button)]
         self.assertEqual([button["text"] for button in buttons],
-                         ["Open Conf Control", "Open Subtitles", "Open Screenshot Organizer"])
+                         ["Open Conf Control", "Open Subtitles", "Open Screenshot Sorter"])
         for card, button in zip((first, second, third), buttons):
             self.click(card)
             self.assertEqual(editor.page, button["text"].removeprefix("Open "))
@@ -253,7 +253,7 @@ class ModuleTests(unittest.TestCase):
         self.assertTrue(predicate(), self.editor.organizer.detail["text"])
 
     def test_open_folder_uses_displayed_destination_without_changing_watch_or_settings(self):
-        self.editor.open_page("Screenshot Organizer")
+        self.editor.open_page("Screenshot Sorter")
         view = self.editor.organizer
         self.assertEqual(view.open_button["text"], "Open Folder")
         destination = self.store.journal.parent.resolve() / "Sample pictures"
@@ -283,7 +283,7 @@ class ModuleTests(unittest.TestCase):
                 self.assertFalse(self.store.journal.exists())
 
     def test_open_folder_failure_reports_on_ui_thread_and_allows_retry(self):
-        self.editor.open_page("Screenshot Organizer")
+        self.editor.open_page("Screenshot Sorter")
         view = self.editor.organizer
         view.destination.set("Sample folder")
         self.root.update()
@@ -311,7 +311,7 @@ class ModuleTests(unittest.TestCase):
         editor.pids = {42}
         editor.playing_video = "sample"
         editor.video_sample = time.time_ns() - 100_000_000
-        editor.navigation["Screenshot Organizer"].invoke()
+        editor.navigation["Screenshot Sorter"].invoke()
         view = editor.organizer
         self.assertIsNone(view.watch)
         source = self.store.journal.parent.resolve()

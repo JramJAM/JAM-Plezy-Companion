@@ -1,4 +1,4 @@
-"""Screenshot Organizer controls and worker lifetime."""
+"""Screenshot Sorter controls and worker lifetime."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import tkinter as tk
@@ -52,7 +52,7 @@ class OrganizerView:
         editor = self.editor
         body = editor.appearance.make(tk.Frame, page, bg=editor.colors.bg)
         body.pack(fill="both", expand=True, padx=36, pady=24)
-        editor.label(body, "Screenshot Organizer", size=21, bold=True).pack(anchor="w")
+        editor.label(body, "Screenshot Sorter", size=21, bold=True).pack(anchor="w")
 
         def note(text):
             label = editor.label(body, text, color=editor.colors.muted)
