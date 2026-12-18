@@ -79,11 +79,13 @@ class LinuxPlayerTests(unittest.TestCase):
                 player.discover()
 
     def test_native_process_and_safe_cooperative_restart(self):
-        # A private executable called plezy simulates the native process.
+        # Linux reports the symlink name in /proc. Multicall sleep rejects the name "plezy".
         sleeper = self.base / "plezy"
-        sleeper.symlink_to("/bin/sleep")
-        with subprocess.Popen([sleeper, "10"]) as process:
+        sleeper.symlink_to(sys.executable)
+        script = "import time; print('ready', flush=True); time.sleep(10)"
+        with subprocess.Popen([sleeper, "-ISB", "-c", script], stdout=subprocess.PIPE) as process:
             try:
+                self.assertEqual(process.stdout.readline(), b"ready\n")
                 found = player.plezy_pids()
                 self.assertIn(process.pid, found)
                 player.request_close(found)
