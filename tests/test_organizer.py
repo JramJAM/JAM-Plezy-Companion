@@ -1,5 +1,6 @@
 """Use real disposable folders with simulated, authenticated MPV notifications."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -13,6 +14,13 @@ from organizer import Watcher
 from desktop import open_folder
 from presets import Store
 from test_capture_files import PNG
+
+
+def write_capture(path, data=PNG):
+    path.write_bytes(data)
+    # Filesystem timestamps can lag the high-resolution watcher clock by a tick.
+    saved = time.time_ns()
+    os.utime(path, ns=(saved, saved))
 
 
 class FixturePipe:
@@ -74,7 +82,7 @@ class OrganizerTests(unittest.TestCase):
     def test_confirmation_required_even_for_matching_names(self):
         self.old.write_bytes(PNG)
         self.pipe.confirm(self.old)
-        self.shot.write_bytes(PNG)
+        write_capture(self.shot)
         self.pipe.confirm(self.shot, prefix="other")
         self.pipe.confirm(self.shot, event="client-message")
         self.pipe.confirm(self.shot, level="error")
@@ -89,9 +97,19 @@ class OrganizerTests(unittest.TestCase):
         self.assertEqual(self.identify.call_count, 0)
         self.assertEqual(self.pipe.commands.count(("request_log_messages", "info")), 1)
 
+    def test_confirmation_with_timestamp_before_watching_stays_put(self):
+        write_capture(self.shot)
+        earlier = self.watch.started - 1_000_000_000
+        os.utime(self.shot, ns=(earlier, earlier))
+        self.pipe.confirm(self.shot)
+        self.scan()
+        self.scan()
+        self.assertEqual(self.shot.read_bytes(), PNG)
+        self.assertEqual(self.watch.count, 0)
+
     def test_flat_show_move_and_name_reuse(self):
         for _ in range(2):
-            self.shot.write_bytes(PNG)
+            write_capture(self.shot)
             self.pipe.confirm(self.shot)
             self.scan()
             self.assertTrue(self.shot.exists())
@@ -110,10 +128,10 @@ class OrganizerTests(unittest.TestCase):
         self.pipe.confirm(preexisting)
         self.scan()
         self.pipe.confirm(preexisting)
-        self.shot.write_bytes(PNG)
+        write_capture(self.shot)
         self.pipe.confirm(self.shot)
         fresh = new / "Show's episode [01-23-45.678].png"
-        fresh.write_bytes(PNG)
+        write_capture(fresh)
         self.pipe.confirm(fresh)
         self.scan()
         self.scan()
@@ -125,8 +143,8 @@ class OrganizerTests(unittest.TestCase):
 
     def test_changed_or_partial_file_stays_put(self):
         partial = self.shot.with_name("partial.png")
-        partial.write_bytes(PNG[:-12])
-        self.shot.write_bytes(PNG)
+        write_capture(partial, PNG[:-12])
+        write_capture(self.shot)
         self.pipe.confirm(self.shot)
         self.pipe.confirm(partial)
         self.scan()
@@ -140,7 +158,7 @@ class OrganizerTests(unittest.TestCase):
         self.assertTrue(partial.exists())
 
     def test_change_during_write_cannot_reassign(self):
-        self.shot.write_bytes(PNG)
+        write_capture(self.shot)
         self.pipe.confirm(self.shot)
         self.scan()
         self.identify.return_value = ("next", "other", "Other")
@@ -153,7 +171,7 @@ class OrganizerTests(unittest.TestCase):
         self.scan()
         for i in range(3, 9):
             path = self.source / f"mpv-shot{i:04}.png"
-            path.write_bytes(PNG)
+            write_capture(path)
             self.pipe.confirm(path)
         self.scan()
         self.scan()
@@ -162,21 +180,21 @@ class OrganizerTests(unittest.TestCase):
 
     def test_unknown_show_is_distinct_from_uncertain_source(self):
         self.identify.return_value = None
-        self.shot.write_bytes(PNG)
+        write_capture(self.shot)
         self.pipe.confirm(self.shot)
         self.scan()
         self.scan()
         self.assertEqual((self.destination / "Unsorted" / self.shot.name).read_bytes(), PNG)
         for folder in ("relative", self.destination, self.source / "missing"):
             self.pipe.folder = folder
-            self.shot.write_bytes(PNG)
+            write_capture(self.shot)
             self.pipe.confirm(self.shot)
             self.scan()
             self.assertIsNone(self.watch.source)
             self.assertTrue(self.shot.exists())
 
     def test_no_move_after_disconnect_or_stop(self):
-        self.shot.write_bytes(PNG)
+        write_capture(self.shot)
         self.pipe.confirm(self.shot)
         self.scan()
         self.scan(pids=())
@@ -185,7 +203,7 @@ class OrganizerTests(unittest.TestCase):
         self.scan()
         self.assertEqual(self.watch.count, 0)
         shot = self.source / "mpv-shot0003.png"
-        shot.write_bytes(PNG)
+        write_capture(shot)
         self.pipe.confirm(shot)
         self.scan()
         self.watch.stopped.set()

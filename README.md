@@ -2,22 +2,23 @@
 
 ## Overview
 
-JAM Plezy Companion helps you adjust the picture and subtitles in [Plezy](https://github.com/edde746/plezy) on Windows and Linux. You can compare two picture settings on a paused scene, enlarge captions for one movie, or save both choices for a whole series.
+JAM Plezy Companion helps you sort new screenshots by show and adjust the picture and subtitles in [Plezy](https://github.com/edde746/plezy) on Windows and Linux. You can compare two picture settings on a paused scene, enlarge captions for one movie, or save both choices for a whole series.
 
 **[Download Companion](https://github.com/JramJAM/Plezy-Companion/releases/latest)** · [Get Plezy](https://github.com/edde746/plezy/releases/latest) · [Install](#installation) · [Upgrade](#upgrading-an-existing-copy) · [Troubleshooting](#troubleshooting)
 
-Start with one of the two rows on **Select Module**. You can also switch pages using the tabs at the top.
+Start with one of the three rows on **Select Module**. You can also switch pages using the tabs at the top.
 
 | I want to… | Where to go |
 | --- | --- |
 | Save picture settings as a preset | [Conf Control](#conf-control) |
-| Move or resize captions | [Subtitles](#subtitles) |
+| Move or resize captions | [Subtitle Control](#subtitle-control) |
+| Move new screenshots into show folders | [Screenshot Sorter](#screenshot-sorter) |
 | Change what Companion remembers for a series | [Per-Show Settings](#per-show-settings) in the top tabs |
 | Compare two presets during playback | [Floating switcher](#compare-presets-while-watching) on the toolbar |
 
-![Select Module with the Conf Control and Subtitles rows together in one box](docs/screenshots/modules.png)
+![Select Module with Conf Control, Subtitle Control and Screenshot Sorter](docs/screenshots/modules.png)
 
-The screenshots show the Windows app in dark mode with sample settings and simulated playback. Linux uses the same pages with different shortcut options.
+The examples use sample settings and simulated playback. The main window is shown on Linux and the floating switcher on Windows. Shortcut options differ by system.
 
 ## System Requirements
 
@@ -66,7 +67,7 @@ You can create and edit [picture presets](#conf-control) with Plezy closed. To s
 
 1. Open Companion and click **Enable live switching** at the bottom. If you see **Disable live switching**, it’s already on.
 2. Click **Launch Plezy**. If Plezy is running, wait until you’re ready to interrupt playback before confirming the restart. On Linux, close Plezy when prompted. Companion waits up to a minute and reopens it.
-3. Play a video. When Companion shows **Preset active in playback**, you can pause on a scene and try [larger subtitles](#subtitles) or [compare presets](#compare-presets-while-watching).
+3. Play a video. When Companion shows **Preset active in playback**, you can pause on a scene and try [larger subtitles](#subtitle-control) or [compare presets](#compare-presets-while-watching).
 
 ### Finish watching and save
 
@@ -74,16 +75,34 @@ Close Plezy first and leave Companion open until you see **Presets are saved to 
 
 ## How to Use
 
-### Subtitles
+### Screenshot Sorter
+
+**Screenshot Sorter moves the original file.** After a successful move, the screenshot is in your chosen folder under the show’s name. Existing pictures stay where they are. Watching is off by default.
+
+1. [Enable live switching](#connect-to-plezy) and play a video in Plezy.
+2. In Companion, open **Screenshot Sorter**. Beside **Move screenshots to**, click **Browse…** and choose an existing folder you can write to. Pick a separate folder, such as a new **Sorted screenshots** folder. Avoid Plezy’s own screenshot folder and any folder that contains it.
+3. Click **Start watching** to save your choice. Wait for **Watching** and the detected **Plezy screenshot folder**. Companion follows changes to that folder automatically.
+4. Take a screenshot as usual in Plezy. Keep the video open until the moved count increases. Click **Open Folder** to see all the show folders.
+5. To change the destination, click **Stop watching**, choose another folder and start watching again.
+
+![Screenshot Sorter with the destination field, Browse, Open Folder and Start watching](docs/screenshots/sorter.png)
+
+Companion moves only new JPEG, PNG or WebP screenshots that Plezy confirms it saved while watching. If the show is unclear, look in **Unsorted**. Shows with the same name can share a folder. If a filename is taken, Companion adds a number to keep both pictures.
+
+For automatic sorting, save the destination once as above. In **Startup options**, check **Start screenshot watching when Plezy launches**. Keep Companion running. It starts watching when it detects Plezy, including when Plezy is already open as Companion starts. Automatic watching ends when Plezy closes.
+
+**Stop watching** pauses sorting until you start it again or the next automatic launch. A manual start stays active across player restarts until you stop it or close Companion. Neither button changes the startup checkbox.
+
+### Subtitle Control
 
 To make dialogue larger for one movie, try these steps.
 
 1. Select a subtitle track in Plezy and pause on a line of dialogue.
-2. In Companion, open **Subtitles** and leave **Global Override** off.
+2. In Companion, open **Subtitle Control** and leave **Global Override** off.
 3. Choose **Bottom**, **Middle** or **Top**. Drag **Dialogue size** to **135%** to start. You can adjust it from 50% to 250%.
 4. Check **Scope** before saving. If the button says **Apply to this video**, click it to remember the change for this movie. If it says **Apply to this show**, the change affects the whole series.
 
-![Subtitles with Middle selected at 135 percent and Global Override off for one video](docs/screenshots/subtitles.png)
+![Subtitle Control with Middle selected at 135 percent and Global Override off for one video](docs/screenshots/subtitles.png)
 
 Companion chooses the scope from the information Plezy provides. The button tells you what will happen.
 
@@ -132,7 +151,7 @@ Inside **mpv.conf**, use **Ctrl+A** to select all, **Ctrl+V** to paste and **Ctr
 To save settings while watching, play an episode with live switching enabled and wait for the series name to appear. Companion uses Plezy’s local episode information to identify the show.
 
 - **Picture** — Leave **Global Override** off in **Conf Control** and choose **Use preset** to associate the preset with the series.
-- **Subtitles** — Leave **Global Override** off in **Subtitles** and choose **Apply to this show**. Each override works independently.
+- **Subtitles** — Leave **Global Override** off in **Subtitle Control** and choose **Apply to this show**. Each override works independently.
 
 To edit a different series, open **Per-Show Settings** in the top row. Search for the series and select it. On the right, use **Save preset** or **Save subtitles**. You can also clear either choice without affecting the other.
 
@@ -165,7 +184,7 @@ Alternatively, add a custom shortcut in your desktop's keyboard settings. Enter 
 
 ### Startup and themes
 
-Open **Startup options** to launch Plezy when Companion opens, open the floating switcher when Plezy starts, or minimize Companion when Plezy starts. Resize and move the editor before closing it to remember the window placement.
+Open **Startup options** to launch Plezy when Companion opens or choose what happens when Plezy starts. You can open the floating switcher, minimize Companion and [start screenshot watching](#screenshot-sorter) independently. Resize and move the editor before closing it to remember the window placement.
 
 Open **Color themes** with the palette button at the upper right. Click **System Default** or one of 22 themes, or use the arrow keys, Home or End. Each selection takes effect and saves immediately. A check marks your choice. Choose **Done** or press Esc to close the list and keep your selection.
 
@@ -190,10 +209,13 @@ On Windows, press **Windows+R**, paste a folder path and press Enter. On Linux, 
 | Plezy settings are missing | Open and close Plezy under the same account. Check the selected profile. If **Launch Plezy** cannot find your installation, open the player yourself. |
 | **Launch Plezy** can’t find a native Linux installation | From the extracted folder, run `JAM_PLEZY_EXECUTABLE="/full/path/to/plezy" "./JAM Plezy Companion.sh"` with the actual path to the Plezy executable. For Flatpak, select the Flatpak profile instead. |
 | **Live switching setup pending** | Choose **Launch Plezy** and complete the restart. If you already manage `input-ipc-server`, resolve that conflict before turning on live switching. |
+| Screenshots stay in the original folder | Check live switching, play a video and wait for **Watching**. Try a new screenshot. Companion skips captures if it misses the save confirmation or loses the connection. It does not go back and move older files. |
+| **Watching paused** | Check that both folders are available and writable. Check both locations for your picture. If Companion reports a hidden `.plezy-recovery-*` folder, keep it and recover your screenshot before restarting. On Linux the file system must support moving files without replacing an existing file. |
+| **Open Folder** fails | Check that the destination exists and is accessible. On Linux, check your file manager and the availability of `xdg-open` or `gio`. |
 | Subtitle controls are unavailable | Enable live switching, restart Plezy if prompted, then open a video. A recognized series is optional. Select a visible subtitle track in Plezy to see changes. |
 | **Preset partially applied** | Check the listed options. Reopen the video for changes that require a fresh start. Use Plezy's own controls for HDR. On Linux the player also manages video output and display colors. |
 | A show or a saved video choice is missing | Check the override switches. Plezy's local information may be incomplete. A different file, server or playback method can give the same movie a different identity. |
-| A panel is outside the window | Maximize the window or use its scrollbars. On the Subtitles divider press **End** to reset Scope. Larger desktop text can require extra space. |
+| A panel is outside the window | Maximize the window or use its scrollbars. On the Subtitle Control divider press **End** to reset Scope. Larger desktop text can require extra space. |
 | A shortcut fails or the switcher disappears | Check the combination and video status. On Linux, check keyboard focus. Some desktops keep full-screen video above other windows. Try windowed playback. |
 | Changes conflict | Copy unsaved text and back up both settings folders. Close Plezy and retry. Use **Reload** only if you're ready to discard pending edits in favor of the saved settings. |
 | Settings cannot be read | Close both programs and keep the damaged files for recovery. Restore a known-good backup. If only `changes.json` is damaged, renaming it starts a fresh local profile. Keep the original for queued edits. The file `previous-mpv-settings.json` contains only MPV fields and cannot replace Plezy's full preferences. |

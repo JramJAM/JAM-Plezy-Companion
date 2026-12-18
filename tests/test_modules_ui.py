@@ -302,7 +302,7 @@ class ModuleTests(unittest.TestCase):
             self.assertFalse(self.store.journal.exists())
 
     def test_organizer_opt_in_move_stop_and_reopen(self):
-        from test_organizer import FixturePipe
+        from test_organizer import FixturePipe, write_capture
         from test_capture_files import PNG
 
         editor = self.editor
@@ -331,7 +331,7 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(Store(self.store.preferences, self.store.journal, set).launch_options.get("start_screenshot_watching"))
         editor.open_page("Conf Control")
         shot = source / "mpv-shot0001.png"
-        shot.write_bytes(PNG)
+        write_capture(shot)
         pipe.confirm(shot)
         self.wait_for_organizer(lambda: "1 moved" in view.status["text"])
         self.assertEqual((dest / "Rain" / shot.name).read_bytes(), PNG)

@@ -24,10 +24,11 @@ EVENTS = ("pre-commit", "commit-msg", "pre-push")
 # Exact captures approved after visual review. Never allow arbitrary binary images.
 SCREENSHOTS = {
     "docs/screenshots/compact.png": "78cf09b3c07cc4874b2442585a8c89b5243269497770f20bb7420c41007cd0d4",
-    "docs/screenshots/modules.png": "1bd84331001202252aeac50ec01d2a17d388dbe998e87ece4ab5e4b78e5c32e7",
-    "docs/screenshots/presets.png": "43603af4aca3497eec05f70012283645d803bf720992a627a64d506f6bed8ac1",
-    "docs/screenshots/shows.png": "a043a48e96e3736ddf3630754b07b09658eb181c4da7f62adc15da4454525520",
-    "docs/screenshots/subtitles.png": "6ea4444b2fbe8ef720b7986c67712525f38ee30ee52c371a7c6e8e76ee07b46a",
+    "docs/screenshots/modules.png": "afa5e2d88ce7ca10cd706003dcd7dc1623b4614b34a7428e05e74d320d2c996f",
+    "docs/screenshots/presets.png": "0be38a0626243bbd6169eda92fc82593a3017fd8afbe37b02b9a27f1b1c6a88b",
+    "docs/screenshots/shows.png": "220cb986060dce844ba936240b8abc5d8d7275a68104669967b256089bc3c4b7",
+    "docs/screenshots/sorter.png": "3ea42a902f500cc453d11a16acbacb45f6b34cd06847dc9fd5ffe8ace10b0997",
+    "docs/screenshots/subtitles.png": "dbdc1c0b8325628f8cd4b49e2b60bc6665908a30fa802bce97a5166f644ca2fd",
     "docs/screenshots/switcher.png": "0874e60c9b2b16e31abc7b3b3d86f76296cecb64957b6045a62250117c425554",
     "docs/screenshots/themes.png": "82e90d62962e2337d7fa796b59a33e49d48415cdf6e836ec0a31c30c2acdc62f",
 }
