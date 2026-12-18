@@ -236,11 +236,14 @@ class Store:
             options["enabled"] = False
         return options
 
-    def save_organizer(self, *, enabled, destination=None):
-        options = {**self.organizer, "enabled": enabled}
+    def save_organizer(self, *, enabled=None, destination=None):
+        options = self.organizer.copy()
+        if enabled is not None:
+            options["enabled"] = enabled
         if destination is not None:
             options["destination"] = destination
-        self._save_local({**self.local, "screenshot_organizer": options})
+        if options != self.local.get("screenshot_organizer"):
+            self._save_local({**self.local, "screenshot_organizer": options})
 
     def set_theme(self, choice):
         self._save_local({**self.local, "appearance_theme": choice})
@@ -282,7 +285,11 @@ class Store:
     @property
     def launch_options(self):
         options = self.local.get("launch_options", {})
-        return {flag: options[flag] for flag in LAUNCH_FLAGS if flag in options}
+        flags = {flag: options[flag] for flag in LAUNCH_FLAGS if flag in options}
+        # Earlier move profiles used the last watching state to opt in to automatic starts.
+        if self.organizer.get("enabled"):
+            flags.setdefault("start_screenshot_watching", True)
+        return flags
 
     @property
     def subtitles(self):

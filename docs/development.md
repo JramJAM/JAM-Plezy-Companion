@@ -58,6 +58,8 @@ Capture only the running program with synthetic content. Inspect every pixel are
 
 ## Check Screenshot Organizer
 
+In Startup options, check **Start screenshot watching when Plezy launches**. Verify that watching starts once when Companion detects Plezy, including a player already running on first detection. An automatic watcher stops when the player closes. Manual Stop lasts until the next player launch. Manual Start stays active until stopped or Companion closes. Neither button changes the startup checkbox. An unavailable destination should leave the folder controls editable.
+
 Use a fresh fixture with disposable folders. A fixture has no live player. The organizer tests simulate the player connection and screenshot confirmations. Verify that an older copy-only profile keeps its destination and requires an explicit start before moving. After opt-in, check reopening, stopping and changing the destination.
 
 The watcher subscribes to [MPV log events](https://mpv.io/manual/stable/#json-ipc) over a separate connection to the verified Plezy process. It expands the active screenshot directory through MPV. Only a new JPEG, PNG or WebP with a matching [successful screenshot message](https://github.com/mpv-player/mpv/blob/v0.41.0/player/screenshot.c#L87-L100) can move. The wording is version dependent. Missing confirmations, uncertain folders and files present on connection or folder changes are skipped. Unknown or changing playback sends a confirmed capture to Unsorted.

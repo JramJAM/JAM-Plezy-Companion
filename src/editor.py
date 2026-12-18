@@ -48,6 +48,7 @@ LAUNCH_OPTIONS = {
     "auto_launch": f"Launch Plezy when {APP_NAME} opens",
     "open_switcher": "Open floating switcher when Plezy opens",
     "minimize_editor": f"Minimize {APP_NAME} when Plezy opens",
+    "start_screenshot_watching": "Start screenshot watching when Plezy launches",
 }
 
 
@@ -1071,6 +1072,8 @@ class Editor:
         value = self.launch_vars[option]
         try:
             self.store.configure_launch(option, value.get())
+            if option == "start_screenshot_watching":
+                self.organizer.update_startup_hint()
         except OSError as error:
             value.set(self.store.launch_options.get(option, False))
             messagebox.showerror("Could not save launch option", str(error), parent=self.root)
@@ -1281,6 +1284,10 @@ class Editor:
             if not self.pids and previous_pids and not self.store.pending:
                 self.store.reload()
             self.observed_pids = self.pids
+            if previous_pids and self.pids.isdisjoint(previous_pids):
+                self.organizer.player_closed()
+            if self.pids and self.pids.isdisjoint(previous_pids):
+                self.organizer.player_started()
             if not self.pids:
                 self.launch_windows_pending = False
             elif self.pids.isdisjoint(previous_pids) or self.launch_windows_pending:

@@ -17,14 +17,36 @@ class OrganizerView:
         self.opener = ThreadPoolExecutor(max_workers=1)
         self.open_job = None
         self.watch = self.job = None
+        self.automatic = False
         self.controls = []
         saved = editor.store.organizer
         self.destination = tk.StringVar(page, saved.get("destination", ""))
         self.build(page)
-        if saved.get("enabled"):
-            self.start()
+        self.update_startup_hint()
+
+    def update_startup_hint(self):
+        if self.watch:
+            return
+        if self.editor.store.launch_options.get("start_screenshot_watching"):
+            if not self.destination.get():
+                self.show("Choose a destination", "Select a folder and start watching once to save it.", "warn")
+                return
+            detail = "Watching will start the next time Plezy launches."
         else:
-            self.show("Watching is off", "Start watching to save these settings and resume automatically next time.")
+            detail = "To start automatically when Plezy launches, turn on screenshot watching in Startup options."
+        self.show("Watching is off", detail)
+
+    def player_started(self):
+        if self.editor.store.launch_options.get("start_screenshot_watching") and not self.watch:
+            if self.destination.get():
+                self.start(automatic=True)
+            else:
+                self.update_startup_hint()
+
+    def player_closed(self):
+        if self.automatic:
+            self.stop()
+            self.update_startup_hint()
 
     def build(self, page):
         editor = self.editor
@@ -55,6 +77,7 @@ class OrganizerView:
         self.source = note("Detected automatically while watching.")
         note("Enable live switching and play a video. Companion follows folder changes and moves only "
              "screenshots that Plezy confirms it saved.")
+        note("Start and Stop control this session. Startup options control the next Plezy launch.")
         editor.appearance.make(tk.Frame, body, bg=editor.colors.detail, height=1).pack(fill="x", pady=10)
         row = editor.appearance.make(tk.Frame, body, bg=editor.colors.bg)
         row.pack(fill="x", pady=(6, 2))
@@ -91,26 +114,22 @@ class OrganizerView:
     def show(self, status, detail, role="information"):
         self.editor.appearance.configure_status(self.status, status, role)
         self.detail.configure(text=detail)
-        enabled = self.watch or self.editor.store.organizer.get("enabled")
+        enabled = self.watch is not None
         self.toggle.configure(text="Stop watching" if enabled else "Start watching")
         for widget in self.controls:
             widget.state(["disabled" if enabled else "!disabled"])
 
     def toggle_watch(self):
-        if not self.watch and not self.editor.store.organizer.get("enabled"):
+        if not self.watch:
             self.start()
             return
-        try:
-            if self.editor.store.organizer.get("enabled"):
-                self.editor.store.save_organizer(enabled=False)
-        except OSError:
-            self.stop()
-            self.show("Stopped for this session", "Could not save. Check settings access before reopening.", "error")
-            return
         self.stop()
-        self.show("Watching is off", "Your destination is saved.")
+        self.update_startup_hint()
 
-    def start(self):
+    def start(self, *, automatic=False):
+        if self.watch:
+            return
+        self.automatic = automatic
         self.watch = Watcher(self.destination.get(), self.editor.player)
         self.show("Checking destination…", "")
         self.task = self.pool.submit(self.watch.start)
@@ -124,10 +143,9 @@ class OrganizerView:
         try:
             detail = self.task.result()
             if starting:
-                options = dict(enabled=True, destination=str(self.watch.destination))
-                if any(self.editor.store.organizer.get(k) != v for k, v in options.items()):
-                    self.editor.store.save_organizer(**options)
-                self.destination.set(options["destination"])
+                destination = str(self.watch.destination)
+                self.editor.store.save_organizer(destination=destination)
+                self.destination.set(destination)
                 self.scan()
                 return
         except Exception as error:
@@ -135,8 +153,6 @@ class OrganizerView:
             message = "Check the destination and settings access, then start watching again."
             if isinstance(error, RecoveryRequired) or (isinstance(error, ValueError) and starting):
                 message = str(error)
-            if self.editor.store.organizer.get("enabled"):
-                message += " Stop watching before changing the destination."
             self.show("Watching paused", message, "error")
             return
         source = self.watch.source
@@ -154,6 +170,7 @@ class OrganizerView:
         self.wait()
 
     def stop(self):
+        self.automatic = False
         if self.watch:
             self.watch.stopped.set()
             self.pool.submit(self.watch.close)

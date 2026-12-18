@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 
-LAUNCH_FLAGS = ("auto_launch", "open_switcher", "minimize_editor")
+LAUNCH_FLAGS = ("auto_launch", "open_switcher", "minimize_editor", "start_screenshot_watching")
 
 
 class InvalidSetting(ValueError):

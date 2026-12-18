@@ -213,7 +213,8 @@ class ModuleTests(unittest.TestCase):
         editor = self.editor
         self.assertEqual(list(editor.navigation),
                          ["Select Module", "Conf Control", "Subtitles", "Screenshot Organizer", "Per-Show Settings"])
-        self.assertEqual(set(editor.launch_vars), {"auto_launch", "open_switcher", "minimize_editor"})
+        self.assertEqual(set(editor.launch_vars),
+                         {"auto_launch", "open_switcher", "minimize_editor", "start_screenshot_watching"})
         self.assertEqual(editor.startup_menu.index("end") + 1, len(editor.launch_vars))
         home = editor.pages["Select Module"]
         self.root.deiconify()
@@ -262,7 +263,7 @@ class ModuleTests(unittest.TestCase):
         for watching in (False, True):
             if watching:
                 view.toggle.invoke()
-                self.wait_for_organizer(lambda: self.store.organizer.get("enabled"))
+                self.wait_for_organizer(lambda: self.store.organizer.get("destination") == str(destination))
             watcher = view.watch
             self.assertEqual(watcher is not None, watching)
             before = self.store.journal.read_bytes() if watching else None
@@ -327,7 +328,7 @@ class ModuleTests(unittest.TestCase):
             view.toggle.invoke()
             self.wait_for_organizer(lambda: "0 moved" in view.status["text"])
         self.assertEqual(view.source["text"], str(source))
-        self.assertTrue(Store(self.store.preferences, self.store.journal, set).organizer["enabled"])
+        self.assertFalse(Store(self.store.preferences, self.store.journal, set).launch_options.get("start_screenshot_watching"))
         editor.open_page("Conf Control")
         shot = source / "mpv-shot0001.png"
         shot.write_bytes(PNG)
@@ -337,6 +338,6 @@ class ModuleTests(unittest.TestCase):
         self.assertFalse(shot.exists())
         view.toggle.invoke()
         saved = Store(self.store.preferences, self.store.journal, set).organizer
-        self.assertEqual(saved, dict(enabled=False, destination=str(dest)))
+        self.assertEqual(saved, dict(destination=str(dest)))
         self.assertIsNone(view.watch)
         self.wait_for_organizer(lambda: pipe.closed)
